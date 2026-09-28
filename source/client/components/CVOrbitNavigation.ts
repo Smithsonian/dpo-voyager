@@ -260,7 +260,7 @@ export default class CVOrbitNavigation extends CObject3D
 
         // orbit, offset and limits
         if (orbit.changed || offset.changed || pivot.changed) {
-            // camera set from outside (tour, annotation view, UI): stop turning towards the pivot
+            // camera set from outside (tour, annotation view, UI): stop ongoing motion
             this._pivotAnimation = null;
             controller.stop();
             controller.orbit.fromArray(orbit.value);
@@ -270,6 +270,7 @@ export default class CVOrbitNavigation extends CObject3D
 
         if (reanchorPivot) {
             this._pivotAnimation = null;
+            controller.stop();
             this.reanchorPivot();
         }
 
