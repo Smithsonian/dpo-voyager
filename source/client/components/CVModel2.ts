@@ -361,12 +361,14 @@ export default class CVModel2 extends CObject3D
         }
 
         if (!this.activeDerivative && ins.autoLoad.changed && ins.autoLoad.value) {
+            const tried = this.derivatives.select(EDerivativeUsage.Web3D, ins.quality.value);
             this.autoLoad().then(()=> {
                 let setup = this.getGraphComponent(CVSetup);
                  if (!setup.derivatives.ins.enabled.value){
                     // a model with no Web3D derivative at all (an AR-only model) has nothing to select
                     const derivative = this.derivatives.select(EDerivativeUsage.Web3D, EDerivativeQuality.High);
-                    if (derivative) {
+                    // don't ask again right away for the derivative that just failed
+                    if (derivative && !(this._failed && derivative === tried)) {
                         this.ins.quality.setValue(derivative.data.quality);
                     }
                  }
@@ -1128,6 +1130,12 @@ export default class CVModel2 extends CObject3D
                 // A failed LOD upgrade is not a model failure: an earlier derivative is still on display.
                 if (!this._activeDerivative) {
                     this.setError(error);
+                }
+            })
+            .finally(() => {
+                // however the load ended, unless another derivative superseded it
+                if (this._loadingDerivative === derivative) {
+                    this._loadingDerivative = null;
                 }
             });
     }
