@@ -16,7 +16,7 @@
  */
 
 /* Import TinyMCE */
-import tinymce from 'tinymce';
+import tinymce, { Editor, Ui } from 'tinymce';
 
 /* Default icons are required for TinyMCE 5.3 or above */
 import 'tinymce/icons/default';
@@ -48,6 +48,7 @@ import CVAssetManager from "../../components/CVAssetManager";
 import CVAssetReader from "../../components/CVAssetReader";
 import CVAssetWriter from "../../components/CVAssetWriter";
 
+import { IAssetEntry } from "@ff/scene/components/CAssetManager";
 import CVMediaManager, { IAssetOpenEvent, IAssetRenameEvent } from "../../components/CVMediaManager";
 import CVStandaloneFileManager from "../../components/CVStandaloneFileManager";
 import CVReader from "../../components/CVReader";
@@ -58,6 +59,13 @@ import CVReader from "../../components/CVReader";
 @customElement("sv-article-editor")
 export default class ArticleEditor extends SystemView
 {
+    // Files offered by the image and media dialogs' browse button, by extension:
+    // the standalone file manager only types JPEG and PNG files
+    private static readonly pickerExtensions: Record<string, RegExp> = {
+        image: /\.(jpe?g|png|gif|webp|avif|svg)$/i,
+        media: /\.(mp4|webm|ogv|ogg|mov|mp3|m4a|wav|flac)$/i,
+    };
+
     private _container: HTMLDivElement = null;
     private _overlay: HTMLElement = null;
     private _assetPath: string = "";
@@ -163,10 +171,9 @@ export default class ArticleEditor extends SystemView
 
         // transform absolute to article-relative URLs
         content = content.replace(/(src=\")(.*?)(\")/g, (match, pre, assetUrl, post) => {
+            // standalone mode serves files from blobs: back to the file's path in the scene
             if((assetUrl as string).startsWith("blob")) {
                 assetUrl = this.standaloneFileManager.blobUrlToFileUrl(assetUrl);
-                assetUrl = assetUrl.replace(CVMediaManager.articleFolder + "/", '');
-                return pre + assetUrl + post;
             }
 
             return pre + this.assetManager.getRelativeAssetPath(assetUrl, basePath) + post;
@@ -235,6 +242,9 @@ export default class ArticleEditor extends SystemView
             content_style: [contentUiCss, contentCss].join('\n'),
             convert_urls: false,
             image_caption: true,
+            // browse button beside the image and media dialogs' source field
+            file_picker_types: Object.keys(ArticleEditor.pickerExtensions).join(" "),
+            file_picker_callback: (callback, value, meta) => this.openFilePicker(tinymce.activeEditor, callback, value, meta.filetype),
             link_default_target: '_blank',
             //link_target_list: false,
 
@@ -300,6 +310,65 @@ export default class ArticleEditor extends SystemView
 
         tinymce.activeEditor.remove();
         super.disconnected();
+    }
+
+    /**
+     * Lets the user pick one of the scene's files, in a tree of the media panel's folders.
+     * The picked file's asset URL goes to the dialog's source field, as image sources are while
+     * editing (see parseArticle).
+     */
+    protected openFilePicker(editor: Editor, callback: (url: string) => void, value: string, filetype: string)
+    {
+        const extensions = ArticleEditor.pickerExtensions[filetype];
+
+        // the current source's path, and the folders to open on it (the articles folder if none)
+        if (value.startsWith("blob")) {
+            value = this.standaloneFileManager?.blobUrlToFileUrl(value) ?? "";
+        }
+        const selected = decodeURI(this.assetManager.getAssetPath(value));
+        const opened = selected || CVMediaManager.articleFolder + "/";
+        const expanded: string[] = [];
+
+        const toItems = (entries: IAssetEntry[]) => {
+            const items: Ui.Dialog.TreeItemSpec[] = [];
+            entries.forEach(({ info, children }) => {
+                if (info.folder) {
+                    const folderItems = toItems(children);
+                    if (folderItems.length) {
+                        items.push({ type: "directory", id: info.path, title: info.name, children: folderItems });
+                        if (opened.startsWith(info.path)) {
+                            expanded.push(info.path);
+                        }
+                    }
+                }
+                else if (extensions.test(info.name)) {
+                    items.push({ type: "leaf", id: info.path, title: info.name });
+                }
+            });
+            return items;
+        };
+        const items = toItems(this.mediaManager.root?.children ?? []);
+
+        const dialog = editor.windowManager.open({
+            title: filetype === "image" ? "Scene Images" : "Scene Media",
+            body: {
+                type: "panel",
+                items: [ items.length ? {
+                    type: "tree",
+                    items,
+                    defaultExpandedIds: expanded,
+                    defaultSelectedId: selected,
+                    onLeafAction: path => {
+                        callback(this.assetManager.getAssetUrl(path));
+                        dialog.close();
+                    },
+                } : {
+                    type: "htmlpanel",
+                    html: `<p>No ${filetype} files in this scene: add them in the media panel.</p>`,
+                } ],
+            },
+            buttons: [ { type: "cancel", text: "Cancel" } ],
+        });
     }
 
     protected onOpenAsset(event: IAssetOpenEvent)

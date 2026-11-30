@@ -79,6 +79,14 @@
 // Styles dropdown: plain like the other toolbar buttons, as in Voyager's task bar
 @toolbar-button-bespoke-background-color: transparent;
 
+// File tree of the source fields' browse button (ArticleEditor.openFilePicker), as the toolbar
+@tree-button-border-radius: 0;
+@tree-button-text-color: @voyager-text;
+@tree-button-icon-color: @voyager-text;
+@tree-button-hover-text-color: @voyager-text-light;
+@tree-button-enabled-background-color: @voyager-primary;
+@tree-button-active-background-color: @voyager-primary-dark;
+
 @menu-background-color: @background-color;
 @menu-border-color: @tinymce-separator-color;
 @menu-box-shadow: @voyager-window-shadow;
@@ -193,6 +201,21 @@
 
   .tox-dialog__body-nav-item:focus-visible {
     outline: 1px solid @voyager-primary; // as ff-ui's *:focus-visible
+  }
+
+  // A dialog opened over another (the source fields' file picker) is visibly smaller, so the
+  // one below shows around it instead of looking replaced. Its body scrolls past the height.
+  .tox-dialog-wrap ~ .tox-dialog-wrap {
+    .tox-dialog {
+      max-width: 360px;
+      max-height: 320px;
+    }
+
+    // let the body shrink to the scrolling content, rather than push the footer out
+    .tox-dialog__content-js,
+    .tox-dialog__body {
+      min-height: 0;
+    }
   }
 
   // oxide hardcodes a white drop zone (image dialog's Upload tab)

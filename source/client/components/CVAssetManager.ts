@@ -104,17 +104,27 @@ export default class CVAssetManager extends Component
         return basePath ? basePath + "/" : basePath;
     }
 
-    getRelativeAssetPath(assetPathOrUrl: string, basePathOrUrl: string)
+    /**
+     * Path from a folder to an asset, going up with "../" as needed.
+     * Assets outside the scene's folder (other sites, blobs) keep their absolute URL.
+     */
+    getRelativeAssetPath(assetPathOrUrl: string, folderPathOrUrl: string)
     {
-        const assetUrl = this.getAssetUrl(assetPathOrUrl);
-        const baseUrl = this.getAssetUrl(basePathOrUrl);
+        const assetUrl = new URL(assetPathOrUrl, this._baseUrl);
+        const folderUrl = new URL(folderPathOrUrl, this._baseUrl);
 
-        const index = assetUrl.indexOf(baseUrl);
-        if (index >= 0) {
-            return assetUrl.substr(index + baseUrl.length);
+        if (!assetUrl.href.startsWith(new URL(".", this._baseUrl).href)) {
+            return assetUrl.href;
         }
 
-        return this.getAssetPath(assetUrl);
+        const from = folderUrl.pathname.split("/").slice(0, -1);
+        const to = assetUrl.pathname.split("/");
+        let common = 0;
+        while (common < from.length && common < to.length - 1 && from[common] === to[common]) {
+            common++;
+        }
+
+        return "../".repeat(from.length - common) + to.slice(common).join("/") + assetUrl.search + assetUrl.hash;
     }
 
     create()
