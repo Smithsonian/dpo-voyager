@@ -1,0 +1,108 @@
+/**
+* Copyright (c) Tiny Technologies, Inc. All rights reserved.
+* Licensed under the LGPL or a commercial license.
+* For LGPL see License.txt in the project root for license information.
+* For commercial licenses see https://www.tiny.cloud/
+*/
+
+/*
+ * Article styles inside the editor's iframe, adapted from TinyMCE's dark content CSS.
+ * ArticleEditor hands it to content_style after content-ui.less; minified at build time.
+ */
+
+body {
+  font-family: "Hind Siliguri", sans-serif;
+  line-height: 1.4;
+  margin: 1rem;
+  background-color: #272727;
+  color: #c8c8c8;
+}
+table {
+  border-collapse: collapse;
+}
+table td,
+table th {
+  border: 1px solid #ccc;
+  padding: 0.4rem;
+}
+figure {
+  display: table;
+  margin: 1rem auto;
+}
+figure figcaption {
+  color: #999;
+  display: block;
+  margin-top: 0.25rem;
+  text-align: center;
+}
+hr {
+  border-color: #ccc;
+  border-style: solid;
+  border-width: 1px 0 0 0;
+}
+code {
+  background-color: #e8e8e8;
+  border-radius: 3px;
+  padding: 0.1rem 0.2rem;
+}
+.mce-content-body:not([dir=rtl]) blockquote {
+  border-left: 2px solid #ccc;
+  margin-left: 1.5rem;
+  padding-left: 1rem;
+}
+.mce-content-body[dir=rtl] blockquote {
+  border-right: 2px solid #ccc;
+  margin-right: 1.5rem;
+  padding-right: 1rem;
+}
+h1 {
+  margin: 0.3em 0;
+  font-family: Amiri,serif;
+  font-size: 2.3em;
+  font-weight: 400;
+  color: #e8e8e8;
+}
+a:link,
+a:visited,
+a:hover,
+a:active {
+  color: #0089bf;
+}
+
+/*
+ * Article layout, aligned with the article viewer
+ */
+
+html {
+  display: flex;
+  justify-content: center;
+}
+
+.mce-content-body {
+  flex: 0 2 720px;
+  word-wrap: normal;
+  font-size: 0.85em;
+}
+
+.mce-content-body img {
+  max-width: 100%;
+  height: auto;
+}
+
+.mce-content-body iframe, video {
+  max-width: 100%;
+}
+
+.mce-content-body figure.align-center {
+  text-align: center;
+}
+
+.mce-content-body p, ul, ol {
+  font-size: 1.15em;
+  margin: 0.8em 0;
+}
+
+.mce-content-body figcaption {
+  font-size: 1.15em;
+}
+

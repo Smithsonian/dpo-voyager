@@ -124,6 +124,16 @@ module.exports = function(env, argv)
         })
     });
 
+    const lessLoader = {
+        loader: "less-loader",
+        options: { lessOptions: {
+            // oxide relies on less 3 style division (`@base-value / 4`)
+            math: "always",
+            // and on data-uri() paths relative to its own files (content UI icons)
+            rewriteUrls: "all",
+        } }
+    };
+
     const config = {
         mode: devMode,
 
@@ -134,6 +144,11 @@ module.exports = function(env, argv)
             filename: isDevMode ? "js/[name].dev.js" : "js/[name].min.js",
             //clean: true,
         },
+
+        ignoreWarnings: [
+            // oxide's button-link extends a global `a` rule it doesn't define: a no-op
+            { module: /editor_css[\\/]skin\.less/, message: /extend ' a(:\w+)?' has no matches/ },
+        ],
 
         resolve: {
             // Aliases for FF Foundation Library components
@@ -233,6 +248,34 @@ module.exports = function(env, argv)
                 {
                     resourceQuery: /raw/,
                     type: "asset/source",
+                },
+                {
+                    // Stylesheets imported as strings (the article editor's content_style):
+                    // CSSMinimizerPlugin only minifies emitted CSS, so run its cssnano here.
+                    // Listed before the LESS rule below, so it runs after it.
+                    test: /\.(css|less)$/,
+                    resourceQuery: /raw/,
+                    use: isDevMode ? [] : [{
+                        loader: "postcss-loader",
+                        options: { postcssOptions: { plugins: [ "cssnano" ] } },
+                    }],
+                },
+                {
+                    // TinyMCE skin, compiled from @tinymce/oxide's LESS sources
+                    test: /\.less$/,
+                    resourceQuery: { not: [/raw/] },
+                    use: [
+                        MiniCssExtractPlugin.loader,
+                        "css-loader",
+                        lessLoader,
+                    ]
+                },
+                {
+                    // TinyMCE content UI, compiled to a string (asset/source, from the ?raw
+                    // rule above) for the editor's content_style
+                    test: /\.less$/,
+                    resourceQuery: /raw/,
+                    use: [ lessLoader ],
                 },
                 {
                     // Concatenate CSS

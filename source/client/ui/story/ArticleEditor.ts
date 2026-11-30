@@ -26,8 +26,8 @@ import 'tinymce/themes/silver';
 
 import 'tinymce/models/dom/model';
 
-/* Import the skin */
-import './editor_css/skin.min.css';
+/* Import the skin (Voyager theme over TinyMCE's oxide sources) */
+import './editor_css/skin.less';
 
 /* Import plugins */
 import 'tinymce/plugins/link';
@@ -36,9 +36,8 @@ import 'tinymce/plugins/image';
 import 'tinymce/plugins/media';
 
 /* Import content css */
-import contentUiCss from './editor_css/content.ui.min.css?raw';
-import contentCss from './editor_css/content.min.css?raw';
-import contentOverrides from './editor_css/overrides.css?raw';
+import contentUiCss from './editor_css/content-ui.less?raw';
+import contentCss from './editor_css/content.css?raw';
 
 import Notification from "@ff/ui/Notification";
 import MessageBox from "@ff/ui/MessageBox";
@@ -233,7 +232,7 @@ export default class ArticleEditor extends SystemView
             paste_as_text: true,
             content_css: false,
             font_css: this.assetReader.getSystemAssetUrl("fonts/fonts.css"),
-            content_style: [contentCss, contentUiCss, contentOverrides].join('\n'),
+            content_style: [contentUiCss, contentCss].join('\n'),
             convert_urls: false,
             image_caption: true,
             link_default_target: '_blank',
