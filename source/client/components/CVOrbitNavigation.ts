@@ -72,12 +72,10 @@ interface IPivotAnimation
     pivot: Vector3;
 }
 
+/** A copy of the vector with nulls replaced. The vector comes from document data, which must stay as read. */
 const _replaceNull = function(vector: number[], replacement: number)
 {
-    for (let i = 0, n = vector.length; i < n; ++i) {
-        vector[i] = vector[i] === null ? replacement : vector[i];
-    }
-    return vector;
+    return vector.map(value => value === null ? replacement : value);
 };
 
 /**
