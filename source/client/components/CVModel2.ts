@@ -361,7 +361,8 @@ export default class CVModel2 extends CObject3D
                  if (!setup.derivatives.ins.enabled.value){
                     // a model with no Web3D derivative at all (an AR-only model) has nothing to select
                     const derivative = this.derivatives.select(EDerivativeUsage.Web3D, EDerivativeQuality.High);
-                    if (derivative) {
+                    // When it is the derivative autoLoad just failed to load, the model has already reported the error
+                    if (derivative && derivative.state != "error") {
                         this.ins.quality.setValue(derivative.data.quality);
                     }
                  }
