@@ -200,7 +200,7 @@ export default class CVActionsTask extends CVTask
                 action.annotationId = id;
             }
             if(ins.actionAnnotation.changed) {
-                action.actionAnnoId = ins.actionAnnotation.value.split("\x1F").map(title => this.meta.getComponent(CVAnnotationView).getAnnotations().find(anno => anno.title === title)?.id).join("\x1F");
+                action.actionAnnoId = ins.actionAnnotation.value.split("\x1F").filter(Boolean).map(title => this.meta.getComponent(CVAnnotationView).getAnnotations().find(anno => anno.title.trim() === title)?.id).join("\x1F");
             }
             if(ins.state.changed) {
                 const id = ins.state.value > 0 ? this.activeDocument.setup.snapshots.deltaStates[ins.state.value - 1].id : undefined;
@@ -218,7 +218,7 @@ export default class CVActionsTask extends CVTask
                     this.synchTourStepOptions();
                     this.ins.tourStep.setValue(0);
                 }
-                action.triggerDetail = this.ins.tour.value > 0 ? this.tours.tours[this.ins.tour.value-1].steps[this.ins.tourStep.value].id : "";
+                action.triggerDetail = this.ins.tour.value > 0 ? (this.tours.tours[this.ins.tour.value-1].steps[this.ins.tourStep.value]?.id || "" ): "";
             }
             if(ins.action.changed) {
                 action.triggerDetail = ins.action.value > 0 ? this._actionIds[ins.action.value] : undefined;
@@ -264,7 +264,7 @@ export default class CVActionsTask extends CVTask
             ins.audio.setValue(action.audioId ? audioManager.getAudioList().findIndex(clip => clip.id == action.audioId) + 1 : 0);
             ins.video.setValue(action.videoId ? this.activeDocument.setup.video.getVideoList().findIndex(clip => clip.id == action.videoId) + 1 : 0);
             ins.annotation.setValue(action.annotationId ? this.meta.getComponent(CVAnnotationView).getAnnotations().findIndex(anno => anno.id == action.annotationId) + 1 : null);
-            ins.actionAnnotation.setValue(action.actionAnnoId ? action.actionAnnoId.split("\x1F").map(id => this.meta.getComponent(CVAnnotationView).getAnnotations().find(anno => anno.id == id).title).join("\x1F") : null);
+            ins.actionAnnotation.setValue(action.actionAnnoId ? action.actionAnnoId.split("\x1F").filter(Boolean).map(id => this.meta.getComponent(CVAnnotationView).getAnnotations().find(anno => anno.id == id).title).join("\x1F") : null);
             ins.state.setValue(action.stateId ? this.activeDocument.setup.snapshots.deltaStates.findIndex(state => state.id == action.stateId) + 1 : null);
             ins.style.setValue(action.style ? EActionPlayStyle[action.style] : EActionPlayStyle.Single);
             ins.speed.setValue(action.speed);
@@ -401,7 +401,7 @@ export default class CVActionsTask extends CVTask
         const tour = this.activeDocument.setup.tours.tours[this.ins.tour.value - 1];
 
         const stepOptions = ["None"];
-        if(tour) {
+        if(tour && tour.steps.length > 0) {
             stepOptions.splice(0, 1, ...[...Array(tour.steps.length).keys()].map(x => (x + 1).toString()));
         }
 

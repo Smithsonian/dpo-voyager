@@ -195,9 +195,10 @@ export default class CVAudioManager extends CVMultiMediaManager<AudioView>
                         }
                         this.audioContext.decodeAudioData(arrayBuffer,
                             (buffer) => {
+                                const currLanguage = ELanguageType[this.language.outs.activeLanguage.getValidatedValue()] as TLanguageType;
                                 let duration = buffer.duration;
                                 clip.durations[language] = duration.toString();
-                                language === activeLanguage ? this.getPlayerById(id).requestUpdate() : null;                                         
+                                language === currLanguage ? this.getPlayerById(id).requestUpdate() : null;                                         
                             }
                         )                                         
                     });
