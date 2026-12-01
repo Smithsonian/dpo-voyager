@@ -42,6 +42,7 @@ export default class CVTours extends Component
         next: types.Event("Step.Next"),
         previous: types.Event("Step.Previous"),
         first: types.Event("Step.First"),
+        focus: types.Boolean("Reader.Focus"),
     };
 
     protected static readonly outs = {
@@ -59,6 +60,7 @@ export default class CVTours extends Component
     outs = this.addOutputs(CVTours.outs);
 
     private _tours: ITour[] = [];
+    private _stepRequest: { tourIndex: number; stepIndex: number; interpolate: boolean } = null;
 
     protected get analytics() {
         return this.getMainComponent(CVAnalytics);
@@ -86,6 +88,29 @@ export default class CVTours extends Component
     get activeStep() {
         const tour = this.activeTour;
         return tour ? tour.steps[this.outs.stepIndex.value] : null;
+    }
+
+    /**
+     * Shows or hides tours: enabling closes the reader and shows the tour menu.
+     * Does nothing if tours already are in the requested state.
+     * @returns true if tours were toggled.
+     */
+    setEnabled(enabled: boolean): boolean
+    {
+        if (this.ins.enabled.value === enabled) {
+            return false;
+        }
+
+        const readerIns = this.setup.reader.ins;
+        if (enabled && readerIns.enabled.value) {
+            readerIns.enabled.setValue(false);
+        }
+
+        this.ins.enabled.setValue(enabled);
+        if (enabled) {
+            this.ins.tourIndex.setValue(-1); // show tour menu
+        }
+        return true;
     }
 
     get title() {
@@ -167,6 +192,52 @@ export default class CVTours extends Component
         }
     }
 
+    /** Insert and select a tour, maintaining the collection's published count. */
+    insertTour(tour: ITour, index = this._tours.length)
+    {
+        if (!Number.isInteger(index) || index < 0 || index > this._tours.length) {
+            throw new RangeError("Tour insertion index is outside the collection.");
+        }
+
+        this._tours.splice(index, 0, tour);
+        this.goToStep(index, 0);
+        this.outs.count.setValue(this._tours.length);
+    }
+
+    /** Remove a tour and its snapshots, preserving selection where possible. */
+    removeTour(index: number)
+    {
+        if (!Number.isInteger(index) || index < 0 || index >= this._tours.length) {
+            throw new RangeError("Tour removal index is outside the collection.");
+        }
+
+        const selectedIndex = this.outs.tourIndex.value;
+        const [tour] = this._tours.splice(index, 1);
+        tour.steps.forEach(step => this.snapshots.deleteState(step.id));
+
+        const nextIndex = selectedIndex < 0 ? -1 : Math.min(this._tours.length - 1,
+            selectedIndex > index ? selectedIndex - 1 : selectedIndex);
+        if (nextIndex >= 0) {
+            this.goToStep(nextIndex, selectedIndex === index ? 0 : Math.max(0, this.outs.stepIndex.value));
+        }
+        else {
+            this.ins.tourIndex.setValue(-1);
+        }
+        this.outs.count.setValue(this._tours.length);
+    }
+
+    /** Request a step without publishing an intermediate navigation state. */
+    goToStep(tourIndex: number, stepIndex: number, interpolate = false)
+    {
+        if (!Number.isInteger(tourIndex) || !Number.isInteger(stepIndex) || tourIndex < 0 || stepIndex < 0) {
+            throw new RangeError("Tour and step indices must be nonnegative integers.");
+        }
+
+        this.ins.tourIndex.setValue(tourIndex);
+        this.ins.stepIndex.setValue(stepIndex);
+        this._stepRequest = { tourIndex, stepIndex, interpolate };
+    }
+
     create()
     {
         super.create();
@@ -183,10 +254,20 @@ export default class CVTours extends Component
     {
         const { ins, outs } = this;
 
+        const stepRequest = this._stepRequest;
+        this._stepRequest = null;
+
         const tours = this._tours;
         const machine = this.snapshots;
         const navigation = this.setup.navigation;
         const srElement = this.setup.viewer.rootElement.shadowRoot.querySelector("#sceneview-sr");
+
+        // Completion remains observable until a subsequent navigation request.
+        // Views read this state without consuming it on behalf of other listeners.
+        if (outs.ending.value && (ins.enabled.changed || ins.tourIndex.changed || ins.stepIndex.changed
+            || ins.first.changed || ins.next.changed || ins.previous.changed)) {
+            outs.ending.setValue(false);
+        }
 
         if (ins.enabled.changed) {
 
@@ -204,15 +285,14 @@ export default class CVTours extends Component
                 };
                 machine.setState(state);
                 ins.first.set();
+                ins.focus.setValue(true);
             }
             else {
                 outs.tourIndex.set();
                 this.snapshots.endTween();
 
-                this.normalizeViewOrbit(CVTours.sceneSnapshotId);
-
                 // recall pre-tour scene state
-                machine.tweenTo(CVTours.sceneSnapshotId, context.secondsElapsed);
+                machine.tweenToView(CVTours.sceneSnapshotId, context.secondsElapsed);
                 machine.deleteState(CVTours.sceneSnapshotId);
 
                 srElement.textContent = "";
@@ -222,6 +302,7 @@ export default class CVTours extends Component
         }
 
         const tourIndex = Math.min(tours.length - 1, Math.max(-1, ins.tourIndex.value));
+        const enteringTour = tourIndex !== outs.tourIndex.value || (ins.enabled.changed && ins.enabled.value);
         const tour = tours[tourIndex];
         const stepCount = tour ? tour.steps.length : 0;
         outs.stepCount.setValue(stepCount);
@@ -251,7 +332,8 @@ export default class CVTours extends Component
         }
         if (ins.stepIndex.changed) {
             nextStepIndex = Math.min(tour.steps.length - 1, Math.max(0, ins.stepIndex.value));
-            tween = false;
+            tween = !!stepRequest && stepRequest.tourIndex === ins.tourIndex.value
+                && stepRequest.stepIndex === ins.stepIndex.value && stepRequest.interpolate;
         }
         if (ins.first.changed) {
             nextStepIndex = 0;
@@ -274,20 +356,24 @@ export default class CVTours extends Component
             nextStepIndex = (outs.stepIndex.value + stepCount - 1) % stepCount;
         }
 
-        // normalize orbit on tour start
-        if(nextStepIndex === 0) {
-            this.snapshots.endTween();
-            this.normalizeViewOrbit(tour.steps[0].id);
-        }
-
         if (nextStepIndex >= 0) {
+            this.snapshots.endTween();
             navigation.setChanged(true); // disable autoZoom
             // tween to the next step
             const step = tour.steps[nextStepIndex];
             outs.stepIndex.setValue(nextStepIndex);
             outs.stepTitle.setValue(this.stepTitle || "Missing content");
             machine.ins.id.setValue(step.id);
-            tween ? machine.ins.tween.set() : machine.ins.recall.set();
+            if (!tween) {
+                machine.ins.recall.set();
+            }
+            else if (enteringTour) {
+                machine.tweenToView(step.id, context.secondsElapsed);
+            }
+            else {
+                // Within a tour, preserve authored rotations, including full turns.
+                machine.ins.tween.set();
+            }
             srElement.textContent = this.stepAltText != "Missing content" ? "Alt text: " + this.stepAltText : "";
         }
 
@@ -325,6 +411,7 @@ export default class CVTours extends Component
             });
         });
 
+        this.outs.ending.setValue(false);
         this.ins.tourIndex.setValue(-1);
         this.outs.count.setValue(this._tours.length);
     }
@@ -378,16 +465,4 @@ export default class CVTours extends Component
         });
     }
 
-    // helper function to bring saved state orbit into alignment with current view orbit
-    protected normalizeViewOrbit(viewId: string) {
-        const orbitIdx = this.snapshots.getTargetProperties().findIndex(prop => prop.name == "Orbit");
-        const viewState = this.snapshots.getState(viewId);
-        const currentOrbit = this.snapshots.getCurrentValues()[orbitIdx];
-        if(viewState) {
-            currentOrbit.forEach((n, i) => {
-                const mult = Math.round((viewState.values[orbitIdx][i]-n)/360);
-                this.snapshots.getTargetProperties()[orbitIdx].value[i] += 360*mult;
-            });
-        }
-    }
 }

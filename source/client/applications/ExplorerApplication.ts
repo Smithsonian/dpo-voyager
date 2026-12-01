@@ -455,20 +455,11 @@ Version: ${ENV_VERSION}
 
     setToursEnabled(enabled: boolean)
     {
-        const tourIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tours.ins;
-        const readerIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.reader.ins;
+        const tours = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tours;
 
-        if (enabled && readerIns.enabled.value) {
-            readerIns.enabled.setValue(false);
+        if (tours.setEnabled(enabled)) {
+            this.analytics.sendProperty("Tours_Enabled", enabled);
         }
-
-        tourIns.enabled.setValue(enabled);
-
-        if (enabled) {
-            tourIns.tourIndex.setValue(-1); // show tour menu
-        }
-
-        this.analytics.sendProperty("Tours_Enabled", enabled);
     }
 
     toggleTools()
@@ -679,21 +670,12 @@ Version: ${ENV_VERSION}
     // Activate a specific tour step
     setTourStep(tourIdx: string, stepIdx: string, interpolate: boolean)
     {
-        const tourIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tours.ins;
-        const tourOuts = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tours.outs;
+        const tours = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tours;
         let tour = parseInt(tourIdx);
         let step = parseInt(stepIdx);
   
         if (!isNaN(tour) && !isNaN(step) && tour >= 0 && step >= 0) {
-            tourIns.tourIndex.setValue(tour);
-
-            if(interpolate) {
-                tourOuts.stepIndex.setValue(step-1);
-                tourIns.next.set();
-            }
-            else {
-                tourIns.stepIndex.setValue(step);
-            }
+            tours.goToStep(tour, step, interpolate);
         }
         else {
             console.error("Error: setTourStep param ["+tour+" "+step+"] is not a valid number.");

@@ -20,6 +20,7 @@ import { getEasingFunction, EEasingCurve } from "@ff/core/easing";
 
 import Component, { types } from "../Component";
 import Property, { IPropertyDisposeEvent } from "../Property";
+import { createDayjsUtc } from "../propertyTypes";
 import CPulse, { IPulseContext } from "./CPulse";
 import uniqueId from "@ff/core/uniqueId";
 
@@ -118,14 +119,10 @@ export default class CTweenMachine extends Component
 
     clear()
     {
+        this.cancelTween();
         this.targets.forEach(target => target.property.off("dispose", this.onPropertyDispose, this));
         this.targets.length = 0;
         this.states = {};
-
-        this._currentValues = null;
-        this._targetState = null;
-        this._startTime = 0;
-        this._easingFunction = null;
     }
 
     dispose()
@@ -137,19 +134,36 @@ export default class CTweenMachine extends Component
     tweenTo(stateId: string, secondsElapsed: number)
     {
         const state = this.states[stateId];
-        const outs = this.outs;
 
         if (state) {
-            this._targetState = state;
-            this._currentValues = this.getCurrentValues();
-            this._startTime = secondsElapsed;
-            this._easingFunction = getEasingFunction(state.curve);
-            outs.switched.setValue(false);
-            outs.tweening.setValue(true);
-            outs.start.set();
-            return true;
+            return this.startTween(state, secondsElapsed);
         }
 
+    }
+
+    /** Starts a transition with an optional transient state or captured starting values. */
+    protected startTween(state: ITweenState, secondsElapsed: number, currentValues = this.getCurrentValues())
+    {
+        this._targetState = state;
+        this._currentValues = currentValues;
+        this._startTime = secondsElapsed;
+        this._easingFunction = getEasingFunction(state.curve);
+        this.outs.switched.setValue(false);
+        this.outs.tweening.setValue(true);
+        this.outs.start.set();
+        return true;
+    }
+
+    /** Stops without applying the destination or firing completion actions. */
+    cancelTween()
+    {
+        this.ins.tween.changed = false;
+        this.ins.recall.changed = false;
+        this._currentValues = null;
+        this._targetState = null;
+        this._startTime = 0;
+        this._easingFunction = null;
+        this.outs.tweening.setValue(false);
     }
 
     endTween()
@@ -180,6 +194,7 @@ export default class CTweenMachine extends Component
                 return true;
             }
             if (ins.recall.changed) {
+                this.cancelTween();
                 this.setValues(state.values);
                 return true;
             }
@@ -426,7 +441,8 @@ export default class CTweenMachine extends Component
                 if (target.isArray) {
                     let changed = false;
                     for (let i = 0, n = vA.length; i < n; ++i) {
-                        const v = vA[i] + factor * (vB[i] - vA[i]);
+                        // interpolating from the target keeps v exact at factor 1 and when vA === vB
+                        const v = vB[i] - (1 - factor) * (vB[i] - vA[i]);
                         changed = property.value[i] !== v || changed;
                         property.value[i] = v;
                     }
@@ -434,7 +450,8 @@ export default class CTweenMachine extends Component
                         property.set();
                     }
                 } else {
-                    const v = vA + factor * (vB - vA);
+                    // interpolating from the target keeps v exact at factor 1 and when vA === vB
+                    const v = vB - (1 - factor) * (vB - vA);
                     if (v !== property.value) {
                         property.setValue(v);
                     }
@@ -443,8 +460,8 @@ export default class CTweenMachine extends Component
             else if (!valuesB || doSwitch) {
                 let value = valuesB && valuesB[i] !== null ? valuesB[i] : valuesA[i];
 
-                if (property.schema.semantic === "datetime" && typeof value === "string") {
-                    value = new Date(value);                    
+                if (property.schema.semantic === "datetime" && (typeof value === "string" || value instanceof Date)) {
+                    value = createDayjsUtc(value);
                 }
 
                 if (target.isArray) {
