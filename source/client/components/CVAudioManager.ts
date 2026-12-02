@@ -247,7 +247,7 @@ export default class CVAudioManager extends CVMultiMediaManager<AudioView>
     {
         const { outs } = this;
         const uri = this.getAudioClipUri(id);
-        this.view = this.views[id];
+        this.view = this.getPlayerById(id);
 
         if(!uri) {
             Notification.show("Failed to play audio clip - no uri", "warning");
