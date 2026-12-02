@@ -87,6 +87,7 @@ export default class MultimediaTaskView extends TaskView<CVMultimediaTask>
             <div class="sv-indent">
                 <sv-property-view id="filename" .property=${ins.filepath} @drop=${this.onDropFile} @dragenter=${this.onDragEnter} @dragover=${this.onDragOver} @dragleave=${this.onDragLeave}></sv-property-view>
                 <sv-property-view id="captionfile" .property=${ins.captionPath} @drop=${this.onDropFile} @dragenter=${this.onDragEnter} @dragover=${this.onDragOver} @dragleave=${this.onDragLeave}></sv-property-view>
+                ${isVideo ? html`<sv-property-view .property=${ins.model}></sv-property-view>` : null}
                 ${!isVideo ? html`<div class="sv-commands">
                     <sv-property-boolean .property=${ins.isNarration} .text=${this.optionText} .customLabelStyle=${narrationFlagClass} ?disabled=${narrationEnabled}></sv-property-boolean>
                 </div>` : null}
@@ -99,7 +100,7 @@ export default class MultimediaTaskView extends TaskView<CVMultimediaTask>
 
         return html`<div class="sv-commands">
             <ff-button text="${languageManager.getUILocalizedString("Create")} Audio" icon="create" @click=${this.onClickCreateAudio}></ff-button>
-            <ff-button text="${languageManager.getUILocalizedString("Create")} Video" icon="create" @click=${this.onClickCreateVideo}></ff-button>
+            <ff-button text="${languageManager.getUILocalizedString("Create")} Video" icon="create" ?disabled=${!this.task.hasVideoModels} @click=${this.onClickCreateVideo}></ff-button>
             <ff-button text="${languageManager.getUILocalizedString("Delete")}" icon="trash" ?disabled=${!mediaElement} @click=${this.onClickDelete}></ff-button>  
         </div>
         <div class="ff-flex-item-stretch">

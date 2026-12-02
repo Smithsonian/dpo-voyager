@@ -23,6 +23,7 @@ import CRenderGraph from "@ff/scene/components/CRenderGraph";
 import { Dictionary } from "@ff/core/types";
 
 import { IDocument } from "client/schema/document";
+import { IVideoClip } from "client/schema/meta";
 import { EDerivativeQuality } from "client/schema/model";
 
 import DocumentValidator from "../io/DocumentValidator";
@@ -59,6 +60,7 @@ export default class CVDocument extends CRenderGraph
     protected titles: Dictionary<string> = {};
     protected intros: Dictionary<string> = {};
     protected _meta: CVMeta = null;
+    private videoModels = new WeakMap<IVideoClip, CVModel2 | null>();
 
     protected static readonly ins = {
         dumpJson: types.Event("Document.DumpJSON"),
@@ -226,6 +228,18 @@ export default class CVDocument extends CRenderGraph
             });
         }
 
+        if (parent instanceof NVScene) {
+            this.videoModels = new WeakMap();
+            parent.meta.video.items.forEach(clip => {
+                const model = pathMap.get(`model/${clip.model}`);
+                if (!(model instanceof CVModel2)) {
+                    console.warn(`Video '${clip.id}' references missing model ${clip.model}`);
+                }
+                this.videoModels.set(clip, model instanceof CVModel2 ? model : null);
+            });
+            parent.setup.video.outs.updated.set();
+        }
+
         //pathMap.forEach((comp, path) => console.log("CVDocument - pathMap: %s - '%s'", path, comp.displayName));
 
         if (assetPath) {
@@ -252,6 +266,42 @@ export default class CVDocument extends CRenderGraph
         model.derivatives.createModelAsset(assetPath, quality);
 
         return model;
+    }
+
+    getVideoModel(clip: IVideoClip): CVModel2 | null
+    {
+        return this.videoModels.get(clip) || null;
+    }
+
+    getVideoModels(): CVModel2[]
+    {
+        const models: CVModel2[] = [];
+        const visit = (node: NVNode) => {
+            if (node.model) {
+                models.push(node.model);
+            }
+            node.transform.children.forEach(child => {
+                if (child.node instanceof NVNode) {
+                    visit(child.node);
+                }
+            });
+        };
+        this.root.transform.children.forEach(child => {
+            if (child.node instanceof NVNode) {
+                visit(child.node);
+            }
+        });
+        return models;
+    }
+
+    setVideoModel(clip: IVideoClip, model: CVModel2)
+    {
+        const index = this.getVideoModels().indexOf(model);
+        if (index < 0) {
+            throw new Error("Cannot assign a model outside this document");
+        }
+        this.videoModels.set(clip, model);
+        clip.model = index;
     }
 
     appendGeometry(geoPath: string, colorMapPath?: string, occlusionMapPath?: string, normalMapPath?: string, quality?: EDerivativeQuality | string, parent?: NVNode | NVScene)
@@ -294,6 +344,21 @@ export default class CVDocument extends CRenderGraph
 
         const pathMap = new Map<Component, string>();
         document.scene = this.root.toDocument(document, pathMap, components);
+
+        const sceneMetaIndex = document.scenes[document.scene].meta;
+        const sceneMeta = document.metas?.[sceneMetaIndex];
+        if (sceneMeta?.video) {
+            sceneMeta.video = sceneMeta.video.map(clip => {
+                const copy = { ...clip };
+                const model = this.videoModels.get(clip);
+                const path = model && pathMap.get(model);
+                if (!path || !/^model\/\d+$/.test(path)) {
+                    throw new Error(`Cannot save video '${clip.id}': assigned model is missing from the document`);
+                }
+                copy.model = Number(path.slice("model/".length));
+                return copy;
+            });
+        }
 
         //pathMap.forEach((path, comp) => console.log("CVDocument - pathMap: %s - '%s'", path, comp.displayName));
 

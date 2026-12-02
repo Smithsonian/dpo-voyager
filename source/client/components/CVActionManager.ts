@@ -64,7 +64,6 @@ export default class CVActionManager extends Component
     private _visibilityLoadCache: {annotation: Annotation, visibility: boolean}[] = [];
     private _visibilityStateCache: {annotation: Annotation, visibility: boolean}[] = [];
     private _activeVideoActionId: string = "";
-    private _activeVideoModel: CVModel2 = null;
 
     private _actionQueue = [];
 
@@ -176,11 +175,9 @@ export default class CVActionManager extends Component
         }
         else if (action.type == EActionType[EActionType.PlayVideo] as TActionType) {
             this.setup.video.stop();
-            this.getGraphComponents(CVModel2).forEach(model => model.stopVideoTexture());
 
             if (this._activeVideoActionId === action.id) {
                 this._activeVideoActionId = "";
-                this._activeVideoModel = null;
             }
         }
     }
@@ -200,7 +197,6 @@ export default class CVActionManager extends Component
             muted: !!action.videoMuted
         }, action.videoId);
 
-        this._activeVideoModel?.setVideoTextureLoop(!!action.videoLoop);
     }
 
     refreshActions() {
@@ -467,7 +463,6 @@ export default class CVActionManager extends Component
                 this._activeVideoActionId === action.id &&
                 this.setup.video.outs.isPlaying.value) {
                 this.setup.video.pause();
-                this._activeVideoModel?.pauseVideoTexture();
                 return;
             }
 
@@ -479,13 +474,8 @@ export default class CVActionManager extends Component
 
             const shouldLoop = !!action.videoLoop;
             const shouldMute = !!action.videoMuted;
-
-            if (model) {
-                model.playVideoTexture(clipUri, true, shouldLoop);
-            }
             this.setup.video.play(action.videoId, true, { loop: shouldLoop, muted: shouldMute });
             this._activeVideoActionId = action.id;
-            this._activeVideoModel = model;
         }
         else if(action.type == EActionType[EActionType.PlayAnimation] as TActionType) {
             // Don't retrigger looping actions

@@ -20,7 +20,7 @@ import UnorderedCollection from "@ff/core/UnorderedCollection";
 import Component from "@ff/graph/Component";
 
 import { IDocument, INode, IScene } from "client/schema/document";
-import { IMeta, IImage, INote, IMediaClip, IAction } from "client/schema/meta";
+import { IMeta, IImage, INote, IMediaClip, IVideoClip, IAction } from "client/schema/meta";
 
 import Article from "../models/Article";
 import { ELanguageType } from "client/schema/common";
@@ -44,7 +44,7 @@ export default class CVMeta extends Component
     leadArticle: Article = null;
     notes: INote[] = [];
     audio = new UnorderedCollection<IMediaClip>();
-    video = new UnorderedCollection<IMediaClip>();
+    video = new UnorderedCollection<IVideoClip>();
     actions = new UnorderedCollection<IAction>();
 
     protected get language() {

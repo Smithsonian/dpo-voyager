@@ -15,19 +15,21 @@
  * limitations under the License.
  */
 
-import { types } from "@ff/graph/Component";
+import { IComponentEvent, types } from "@ff/graph/Component";
 import { IAudio } from "client/schema/setup";
 import CVMeta from "./CVMeta";
 import { Dictionary } from "client/../../libs/ff-core/source/types";
-import { IMediaClip } from "client/schema/meta";
+import { IVideoClip } from "client/schema/meta";
 import { TLanguageType, ELanguageType } from "client/schema/common";
 import Notification from "@ff/ui/Notification";
 import CustomElement, { customElement, html, property, PropertyValues } from "@ff/ui/CustomElement";
 import CVMultiMediaManager from "./CVMultiMediaManager";
+import type CVDocument from "./CVDocument";
+import CVModel2 from "./CVModel2";
 
 ////////////////////////////////////////////////////////////////////////////////
 
-export default class CVVideoManager extends CVMultiMediaManager<VideoView>
+export default class CVVideoManager extends CVMultiMediaManager<VideoView, IVideoClip>
 {
     static readonly typeName: string = "CVVideoManager";
 
@@ -37,6 +39,10 @@ export default class CVVideoManager extends CVMultiMediaManager<VideoView>
     static readonly isSystemSingleton = true;
 
     private _videoMap: Dictionary<string> = {};
+    private _model: CVModel2 | null = null;
+    private _modelClipId = "";
+    private _playRequest = 0;
+    protected player: HTMLVideoElement = null;
 
     protected static readonly ins = {
         ...CVVideoManager.createCommonIns("Video"),
@@ -74,8 +80,17 @@ export default class CVVideoManager extends CVMultiMediaManager<VideoView>
         this.updateVideoClip(id);
     }
 
-    protected onBeforeAddClip(clip: IMediaClip): void
+    protected onBeforeAddClip(clip: IVideoClip): void
     {
+        const document = this.graph.parent as CVDocument | null;
+        if (typeof document?.getVideoModels !== "function") {
+            throw new Error("Cannot add a video without a document");
+        }
+        const model = document.getVideoModels()[clip.model];
+        if (!model) {
+            throw new Error(`Cannot add video '${clip.id}': assigned model is missing`);
+        }
+        document.setVideoModel(clip, model);
 		this.getGraphComponent(CVMeta)?.video.insert(clip);
     }
 
@@ -87,10 +102,12 @@ export default class CVVideoManager extends CVMultiMediaManager<VideoView>
     create()
     {
         super.create();
+        this.graph.components.on(CVModel2, this.onModelComponent, this);
     }
 
     dispose()
     {
+        this.graph.components.off(CVModel2, this.onModelComponent, this);
         Object.keys(this._videoMap).forEach((key) => URL.revokeObjectURL(this._videoMap[key]));
         super.dispose();
     }
@@ -166,6 +183,30 @@ export default class CVVideoManager extends CVMultiMediaManager<VideoView>
         return this._activeId ? { narrationId: this._activeId } : null;
     }
 
+    private clearModel()
+    {
+        this._model?.stopVideoTexture();
+        this._model = null;
+        this._modelClipId = "";
+    }
+
+    isShowingClip(id: string): boolean
+    {
+        return this._modelClipId === id;
+    }
+
+    pause()
+    {
+        ++this._playRequest;
+        super.pause();
+    }
+
+    stop()
+    {
+        super.stop();
+        this.clearModel();
+    }
+
     play(id: string, useDefaultPlayer: boolean = false, options: { loop?: boolean; muted?: boolean } = {})
     {
         const uri = this.getVideoClipUri(id);
@@ -173,6 +214,14 @@ export default class CVVideoManager extends CVMultiMediaManager<VideoView>
 
         if (!uri) {
             Notification.show("Failed to play video clip - no uri", "warning");
+            return;
+        }
+
+        const document = this.graph.parent as CVDocument | null;
+        const clip = this.getVideoClip(id);
+        const model = clip && typeof document?.getVideoModel === "function" ? document.getVideoModel(clip) : null;
+        if (!model || !this.getGraphComponents(CVModel2).includes(model)) {
+            Notification.show("Failed to play video: the assigned model is missing.", "warning");
             return;
         }
 
@@ -184,12 +233,29 @@ export default class CVVideoManager extends CVMultiMediaManager<VideoView>
             this.setTimeElapsed(0);
         }
 
+        if (this._model && (this._model !== model || this.activeId !== id)) {
+            this.clearModel();
+        }
+        if (this._model !== model || this.activeId !== id) {
+            this.getGraphComponents(CVModel2).forEach(candidate => {
+                if (candidate !== model) {
+                    candidate.stopVideoTexture();
+                }
+            });
+        }
         this.initializeClip(id);
         this.player.loop = !!options.loop;
         this.player.muted = !!options.muted;
+        model.setVideoTextureSource(this.player);
+        this._model = model;
+        this._modelClipId = id;
 
+        const request = ++this._playRequest;
         this.player.play()
         .then(() => {
+            if (request !== this._playRequest) {
+                return;
+            }
             this.activeId = id;
             this.isPlaying = true;
             this.outs.isPlaying.setValue(true);
@@ -197,7 +263,14 @@ export default class CVVideoManager extends CVMultiMediaManager<VideoView>
             Object.keys(this.views).forEach((key) => this.views[key].requestUpdate());
             this.analytics.sendProperty("Video_Play", uri);
         })
-        .catch(error => Notification.show(`Failed to play video at '${this.player.getAttribute("src")}':${error}`, "warning"));
+        .catch(error => {
+            if (request !== this._playRequest) {
+                return;
+            }
+            this.clearModel();
+            this.onEnd();
+            Notification.show(`Failed to play video at '${this.player.getAttribute("src")}':${error}`, "warning");
+        });
     }
 
     applyPlaybackOptions(options: { loop?: boolean; muted?: boolean }, id: string = this.activeId)
@@ -217,6 +290,7 @@ export default class CVVideoManager extends CVMultiMediaManager<VideoView>
     }
 
     protected onEnd = () => {
+        ++this._playRequest;
         this.isPlaying = false;
         this.outs.isPlaying.setValue(false);
         this.outs.globalPlaying.setValue(false);
@@ -260,6 +334,12 @@ export default class CVVideoManager extends CVMultiMediaManager<VideoView>
         this.view.requestUpdate();
     }
 
+    private onModelComponent(event: IComponentEvent<CVModel2>)
+    {
+        if (event.remove && event.object === this._model) {
+            this.stop();
+        }
+    }
 }
 
 @customElement("sv-video-view")

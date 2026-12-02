@@ -187,7 +187,6 @@ export default class CVModel2 extends CObject3D
     private _overlays: Dictionary<IOverlay> = {};
     private _videoElement: HTMLVideoElement | null = null;
     private _videoTexture: VideoTexture | null = null;
-    private _videoSourceUrl: string = "";
 
     protected _prevPosition: Vector3 = new Vector3(0.0,0.0,0.0);
     protected _prevRotation: Vector3 = new Vector3(0.0,0.0,0.0);
@@ -239,13 +238,24 @@ export default class CVModel2 extends CObject3D
         return this._localBoundingBox;
     }
 
-    playVideoTexture(videoURL: string, muted = true, loop = true)
+    setVideoTextureSource(video: HTMLVideoElement)
     {
-        if (!this.setupVideoTexture(videoURL, muted, loop)) {
+        if (this._videoElement === video) {
             return;
         }
 
+        this.stopVideoTexture();
+        this._videoElement = video;
+        this._videoTexture = new VideoTexture(video);
+        this._videoTexture.flipY = false;
+        this._videoTexture.colorSpace = SRGBColorSpace;
+        this._videoTexture.generateMipmaps = false;
+        this._videoTexture.minFilter = LinearFilter;
+        this._videoTexture.magFilter = LinearFilter;
+        video.addEventListener("loadeddata", this.onVideoFrame);
+        video.addEventListener("seeked", this.onVideoFrame);
         this.applyVideoTextureToMaterials();
+        this.renderer?.forceRender();
     }
 
     setVideoTextureLoop(loop: boolean)
@@ -266,19 +276,12 @@ export default class CVModel2 extends CObject3D
 
     stopVideoTexture()
     {
-        if (this._videoElement) {
-            this._videoElement.pause();
-            this._videoElement.removeAttribute("src");
-            this._videoElement.load();
-            this._videoElement.currentTime = 0;
-        }
+        this.releaseVideoElement();
 
         if (this._videoTexture) {
             this._videoTexture.dispose();
             this._videoTexture = null;
         }
-
-        this._videoSourceUrl = "";
 
         const restoreMaterial = (inMaterial: Material) => {
             const material = inMaterial as MeshStandardMaterial;
@@ -317,6 +320,15 @@ export default class CVModel2 extends CObject3D
         });
 
         this.renderer?.forceRender();
+    }
+
+    private releaseVideoElement()
+    {
+        if (this._videoElement) {
+            this._videoElement.removeEventListener("loadeddata", this.onVideoFrame);
+            this._videoElement.removeEventListener("seeked", this.onVideoFrame);
+            this._videoElement = null;
+        }
     }
 
     /**
@@ -538,17 +550,9 @@ export default class CVModel2 extends CObject3D
             }
         }
 
-        if (this._videoTexture) {
-            this._videoTexture.dispose();
-            this._videoTexture = null;
-        }
-
-        if (this._videoElement) {
-            this._videoElement.pause();
-            this._videoElement.removeAttribute("src");
-            this._videoElement.load();
-            this._videoElement = null;
-        }
+        this.releaseVideoElement();
+        this._videoTexture?.dispose();
+        this._videoTexture = null;
 
         super.dispose();
     }
@@ -1201,67 +1205,9 @@ export default class CVModel2 extends CObject3D
                 this.registerPickableObject3D(node, true);
             }
         });
-    }
-
-    protected setupVideoTexture(videoURL: string, muted = true, loop = true): boolean
-    {
-        const resolvedVideoURL = this.assetManager.getAssetUrl(videoURL.trim());
-        if (!resolvedVideoURL) {
-            return false;
+        if (this._videoTexture) {
+            this.applyVideoTextureToMaterials();
         }
-
-        if (this._videoSourceUrl !== resolvedVideoURL) {
-            if (this._videoTexture) {
-                this._videoTexture.dispose();
-                this._videoTexture = null;
-            }
-
-            if (this._videoElement) {
-                this._videoElement.pause();
-                this._videoElement.removeEventListener("loadedmetadata", this.onVideoReady);
-                this._videoElement.removeEventListener("loadeddata", this.onVideoReady);
-                this._videoElement.removeEventListener("canplay", this.onVideoReady);
-                this._videoElement = null;
-            }
-
-            this._videoElement = document.createElement("video");
-            this._videoElement.crossOrigin = "anonymous";
-            this._videoElement.loop = loop;
-            this._videoElement.muted = muted;
-            this._videoElement.autoplay = true;
-            this._videoElement.playsInline = true;
-            this._videoElement.preload = "auto";
-
-            this._videoElement.addEventListener("loadedmetadata", this.onVideoReady);
-            this._videoElement.addEventListener("loadeddata", this.onVideoReady);
-            this._videoElement.addEventListener("canplay", this.onVideoReady);
-
-            this._videoElement.src = resolvedVideoURL;
-            this._videoElement.load();
-
-            this._videoTexture = new VideoTexture(this._videoElement);
-            this._videoTexture.flipY = false;
-            this._videoTexture.colorSpace = SRGBColorSpace;
-            this._videoTexture.generateMipmaps = false;
-            this._videoTexture.minFilter = LinearFilter;
-            this._videoTexture.magFilter = LinearFilter;
-
-            this._videoSourceUrl = resolvedVideoURL;
-        }
-
-        this._videoElement.muted = muted;
-        this._videoElement.loop = loop;
-
-        this._videoElement.play().catch(() => {
-            // Playback can fail without a user gesture; ignore and let retries happen later.
-        });
-
-        const hasFrameData = this._videoElement.readyState >= this._videoElement.HAVE_CURRENT_DATA;
-        if (hasFrameData) {
-            this._videoTexture.needsUpdate = true;
-        }
-
-        return hasFrameData;
     }
 
     protected applyVideoTextureToMaterials()
@@ -1324,11 +1270,7 @@ export default class CVModel2 extends CObject3D
         });
     }
 
-    protected onVideoReady = () => {
-        this._videoElement?.play().catch(() => {
-            // Ignore autoplay/playback restrictions; next interaction can retry.
-        });
-
+    protected onVideoFrame = () => {
         this.applyVideoTextureToMaterials();
         this.renderer?.forceRender();
     }

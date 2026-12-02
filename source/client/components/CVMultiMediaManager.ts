@@ -50,7 +50,7 @@ interface ISetEventProperty
 	set(): void;
 }
 
-export default abstract class CVMultiMediaManager<TView extends IMediaView = IMediaView> extends Component
+export default abstract class CVMultiMediaManager<TView extends IMediaView = IMediaView, TClip extends IMediaClip = IMediaClip> extends Component
 {
 	protected static createCommonIns(prefix: string)
 	{
@@ -62,7 +62,7 @@ export default abstract class CVMultiMediaManager<TView extends IMediaView = IMe
 	}
 
 	protected _activeId: string = null;
-	protected clips: Dictionary<IMediaClip> = {};
+	protected clips: Dictionary<TClip> = {};
 	protected player: HTMLMediaElement = null;
 	protected view: TView = null;
 	protected views: Dictionary<TView> = {};
@@ -87,7 +87,7 @@ export default abstract class CVMultiMediaManager<TView extends IMediaView = IMe
 	protected abstract get mediaViewCtor(): new () => TView;
 	protected abstract get mediaViewManagerKey(): string;
 	protected abstract get mediaViewIdKey(): string;
-	protected abstract getMetaClips(meta: CVMeta): Dictionary<IMediaClip>;
+	protected abstract getMetaClips(meta: CVMeta): Dictionary<TClip>;
 	protected abstract updateClip(id: string): void;
 	abstract getDuration(id: string): string;
 
@@ -159,7 +159,7 @@ export default abstract class CVMultiMediaManager<TView extends IMediaView = IMe
 		return clip ? clip.uris[ELanguageType[this.language.outs.activeLanguage.value]] : null;
 	}
 
-	addClip(clip: IMediaClip)
+	addClip(clip: TClip)
 	{
 		this.onBeforeAddClip(clip);
 		this.clips[clip.id] = clip;
@@ -261,7 +261,7 @@ export default abstract class CVMultiMediaManager<TView extends IMediaView = IMe
 		this.stop();
 	}
 
-	protected onBeforeAddClip(clip: IMediaClip): void {}
+	protected onBeforeAddClip(clip: TClip): void {}
 	protected onBeforeRemoveClip(id: string): void {}
 
 	protected abstract onEnd(): void;

@@ -25,6 +25,8 @@ import CVDocument from "./CVDocument";
 import CVAudioManager from "./CVAudioManager";
 import CVVideoManager from "./CVVideoManager";
 import CVModel2 from "./CVModel2";
+import { IMediaClip, IVideoClip } from "client/schema/meta";
+import Notification from "@ff/ui/Notification";
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -46,6 +48,7 @@ export default class CVMultimediaTask extends CVTask
         filepath: types.String("Audio.Filepath", null),
         captionPath: types.String("Audio.CaptionPath", null),
         isNarration: types.Boolean("Audio.IsNarration", false),
+        model: types.Option("Video.Model", ["No models"], 0),
     };
 
     protected static readonly outs = {
@@ -57,6 +60,11 @@ export default class CVMultimediaTask extends CVTask
     audioManager: CVAudioManager = null;
     videoManager: CVVideoManager = null;
     protected _videoMode = false;
+    private modelOptions: CVModel2[] = [];
+
+    get hasVideoModels(): boolean {
+        return this.modelOptions.length > 0;
+    }
 
     constructor(node: Node, id: string)
     {
@@ -80,25 +88,21 @@ export default class CVMultimediaTask extends CVTask
         return new MultimediaTaskView(this);
     }
 
-    protected getActiveClip(id: string = this.ins.activeId.value)
+    protected getActiveClip(id: string = this.ins.activeId.value): IMediaClip | null
     {
-        const videoClip = this.videoManager?.getVideoClip(id);
-        if (videoClip) {
-            return { clip: videoClip, isVideo: true };
-        }
+        return this.videoManager?.getVideoClip(id) || this.audioManager?.getAudioClip(id) || null;
+    }
 
-        const audioClip = this.audioManager?.getAudioClip(id);
-        if (audioClip) {
-            return { clip: audioClip, isVideo: false };
-        }
-
-        return { clip: null, isVideo: this._videoMode };
+    private isVideoClip(clip: IMediaClip): clip is IVideoClip
+    {
+        return this.videoManager?.getVideoClip(clip.id) === clip;
     }
 
     update()
     {
         const { ins } = this;
-        const { clip, isVideo } = this.getActiveClip();
+        const clip = this.getActiveClip();
+        const isVideo = clip ? this.isVideoClip(clip) : this._videoMode;
         const mediaManager = isVideo ? this.videoManager : this.audioManager;
 
         if(!mediaManager) {
@@ -110,15 +114,24 @@ export default class CVMultimediaTask extends CVTask
 
         if (ins.createAudio.changed || ins.createVideo.changed) {
             const createVideo = ins.createVideo.changed;
-            const targetManager = createVideo ? this.videoManager : this.audioManager;
+            if (createVideo && !this.activeDocument.getVideoModels().length) {
+                Notification.show("Add a model before creating a video clip.", "warning");
+                return true;
+            }
             const newId = Document.generateId();
-            targetManager.addClip({
+            const newClip = {
                 id: newId,
                 name: `New ${createVideo ? "Video" : "Audio"} Element`,
                 uris: {},
                 captionUris: {},
                 durations: {}
-            });
+            };
+            if (createVideo) {
+                this.videoManager.addClip({ ...newClip, model: 0 });
+            }
+            else {
+                this.audioManager.addClip(newClip);
+            }
             this._videoMode = createVideo;
             ins.activeId.setValue(newId);
             return true;
@@ -129,15 +142,6 @@ export default class CVMultimediaTask extends CVTask
             return true;
         }
         if (ins.play.changed) {
-            if (isVideo) {
-                const clipUri = this.videoManager.getVideoClipUri(ins.activeId.value);
-                if (clipUri) {
-                    const activeModel = this.activeNode?.getComponent(CVModel2);
-                    const targetModels = activeModel ? [activeModel] : this.getGraphComponents(CVModel2);
-                    targetModels.forEach(model => model.playVideoTexture(clipUri, true));
-                }
-            }
-
             mediaManager.play(ins.activeId.value);
             return true;
         }
@@ -146,6 +150,16 @@ export default class CVMultimediaTask extends CVTask
             return true;
         }
 
+        if (clip && this.isVideoClip(clip) && ins.model.changed) {
+            const model = this.modelOptions[ins.model.value];
+            if (model) {
+                if (this.videoManager.isShowingClip(clip.id) && this.activeDocument.getVideoModel(clip) !== model) {
+                    this.videoManager.stop();
+                }
+                this.activeDocument.setVideoModel(clip, model);
+                this.videoManager.outs.updated.set();
+            }
+        }
         if (clip && (ins.title.changed || ins.filepath.changed || ins.captionPath.changed)) {
             clip.name = ins.title.value;
             clip.uris[activeLanguage] = ins.filepath.value;
@@ -164,6 +178,10 @@ export default class CVMultimediaTask extends CVTask
         super.onActiveDocument(previous, next);
 
         if (previous) {
+            previous.innerGraph.components.off(CVModel2, this.onModelsChanged, this);
+            previous.setup.video.outs.updated.off("value", this.onModelsChanged, this);
+            this.modelOptions.forEach(model => model.node?.off("change", this.onModelsChanged, this));
+            this.modelOptions = [];
             this.ins.activeId.off("value", this.onMediaChange, this);
             previous.setup.language.outs.activeLanguage.off("value", this.onDocumentLanguageChange, this);
 
@@ -176,13 +194,17 @@ export default class CVMultimediaTask extends CVTask
 
             this.ins.activeId.on("value", this.onMediaChange, this);
             next.setup.language.outs.activeLanguage.on("value", this.onDocumentLanguageChange, this);
+            next.innerGraph.components.on(CVModel2, this.onModelsChanged, this);
+            next.setup.video.outs.updated.on("value", this.onModelsChanged, this);
+            this.refreshModelOptions();
         }
     }
 
     protected onMediaChange()
     {
         const ins = this.ins;
-        const { clip, isVideo } = this.getActiveClip(ins.activeId.value);
+        const clip = this.getActiveClip(ins.activeId.value);
+        const isVideo = clip ? this.isVideoClip(clip) : this._videoMode;
         this._videoMode = isVideo;
         const languageManager = this.activeDocument.setup.language;
         const activeLanguage = languageManager.codeString();
@@ -190,6 +212,7 @@ export default class CVMultimediaTask extends CVTask
         ins.title.setValue(clip ? clip.name : "", true);
         ins.filepath.setValue(clip ? clip.uris[activeLanguage] : "", true);
         ins.captionPath.setValue(clip ? clip.captionUris[activeLanguage] : "", true);
+        this.refreshModelOptions();
         if (!isVideo) {
             ins.isNarration.setValue(clip ? this.audioManager.narrationId === clip.id : false, true);
         }
@@ -201,5 +224,36 @@ export default class CVMultimediaTask extends CVTask
     protected onDocumentLanguageChange()
     {
         this.onMediaChange();
+    }
+
+    private onModelsChanged()
+    {
+        this.refreshModelOptions();
+    }
+
+    private refreshModelOptions()
+    {
+        if (!this.activeDocument) {
+            return;
+        }
+        this.modelOptions.forEach(model => model.node?.off("change", this.onModelsChanged, this));
+        const registeredModels = this.activeDocument.innerGraph.components.getArray(CVModel2);
+        this.modelOptions = this.activeDocument.getVideoModels().filter(model => registeredModels.includes(model));
+        this.modelOptions.forEach(model => model.node.on("change", this.onModelsChanged, this));
+
+        const clip = this.getActiveClip();
+        const videoClip = clip && this.isVideoClip(clip) ? clip : null;
+        const model = videoClip ? this.activeDocument.getVideoModel(videoClip) : null;
+        const index = model ? this.modelOptions.indexOf(model) : -1;
+        const names = this.modelOptions.map(option => option.node.displayName);
+        if (videoClip && index < 0) {
+            names.push("Missing model");
+        }
+        else if (!names.length) {
+            names.push("No models");
+        }
+        this.ins.model.setOptions(names);
+        this.ins.model.setValue(videoClip && index < 0 ? names.length - 1 : Math.max(index, 0), true);
+        this.emit("update");
     }
 }
