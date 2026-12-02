@@ -93,6 +93,10 @@ export default class CVTape extends CObject3D
     {
         super(node, id);
 
+        // A tape is hidden until a document shows it, like its "enabled" field's default.
+        // It used to follow ins.enabled, which is now whether the tape tool is open.
+        this.ins.visible.setValue(false);
+
         this.object3D = new Group();
         this.object3D.name = "Tape";
 

@@ -117,7 +117,7 @@ export default class CVSunLight extends CSunLight implements ICVLight {
             enabled: data.enabled,
             color: data.color,
             intensity: data.intensity,
-            datetime: data.sun?.datetime !== undefined ? dayjs(data.sun.datetime).tz(data.sun.timezone ?? ins.timezone.schema.preset) : ins.datetime.schema.preset,
+            datetime,
             timezone: data.sun?.timezone,
             latitude: data.sun?.latitude,
             longitude: data.sun?.longitude,

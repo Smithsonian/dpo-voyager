@@ -194,7 +194,7 @@ export default class CVSlicer extends Component
         else {
             return {
                 enabled: ins.enabled.value,
-                color: ins.color.value
+                color: ins.color.cloneValue()
             };
         }
     }
