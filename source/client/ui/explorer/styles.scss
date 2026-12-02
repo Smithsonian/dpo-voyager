@@ -819,6 +819,7 @@ $pad: $canvas-border-width + $main-menu-button-size + 8px;
   background-color: $menu-color-background;
   max-width: #{"min(80%, 800px)"};
   min-width: 50%;
+  font-size: 0.85em;
 
   .sv-annotation-body {
     .ff-button {
