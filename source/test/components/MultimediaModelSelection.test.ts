@@ -5,6 +5,7 @@ import { BoxGeometry, Mesh, MeshStandardMaterial } from "three";
 import Ajv from "ajv";
 
 import Notification from "@ff/ui/Notification";
+import CVAssetReader from "client/components/CVAssetReader";
 import CVModel2 from "client/components/CVModel2";
 import CVMultimediaTask from "client/components/CVMultimediaTask";
 import CVNodeProvider from "client/components/CVNodeProvider";
@@ -268,6 +269,46 @@ describe("Multimedia model selection", function() {
         }
         finally {
             Notification.show = show;
+        }
+    });
+
+    it("enables Stop after the first Play, even before the clip's duration has loaded", async function() {
+        const data = createDocumentData(
+            [{ name: "Screen" }],
+            [{
+                audio: [{ id: "a", name: "A", uris: { EN: "a.mp3" }, captionUris: {}, durations: {} }],
+                video: [{ id: "v", name: "V", uris: { EN: "v.mp4" }, captionUris: {}, durations: {}, model: 0 }],
+            }],
+            0,
+        );
+        const getAudio = CVAssetReader.prototype.getAudio;
+        CVAssetReader.prototype.getAudio = () => new Promise(() => {});
+        try {
+            const story = createStory(data);
+            const task = activateTask(story, CVMultimediaTask);
+            const view: any = task.createView();
+            document.body.appendChild(view);
+            const stopDisabled = () => Array.from(view.querySelectorAll("ff-button"))
+                .find((button: Element) => button.getAttribute("text") === "Stop").hasAttribute("disabled");
+
+            const { audio, video } = story.document.setup;
+            for (const [id, manager] of [["a", audio], ["v", video]] as const) {
+                task.ins.activeId.setValue(id);
+                story.update();
+                (manager as any).setupAudio?.();
+                (manager as any).setupVideo?.();
+                const player: HTMLMediaElement = (manager as any).player;
+                player.play = () => Promise.resolve();
+                Object.defineProperty(player, "seekable", { value: { length: 1 }, configurable: true });
+                task.ins.play.set();
+                story.update();
+                await new Promise(resolve => setTimeout(resolve, 0));
+                await view.updateComplete;
+                expect(stopDisabled(), id).to.equal(false);
+            }
+        }
+        finally {
+            CVAssetReader.prototype.getAudio = getAudio;
         }
     });
 });
