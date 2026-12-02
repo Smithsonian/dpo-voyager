@@ -151,8 +151,8 @@ export default class CVLanguageManager extends Component
         const { ins, outs } = this;
         data = data || {} as ILanguage;
 
-        const language = ELanguageType[data.language || "EN"] ?? ELanguageType[DEFAULT_LANGUAGE];
-        this.ins.primarySceneLanguage.setValue(ELanguageType[data.language || "EN"] ?? ELanguageType[DEFAULT_LANGUAGE]);
+        const language = ELanguageType[data.language] ?? ins.primarySceneLanguage.schema.preset;
+        this.ins.primarySceneLanguage.setValue(language);
 
         this.loadStrings("setup", this.ins.primarySceneLanguage.value).then(json => {
             if (json) {
