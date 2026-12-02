@@ -149,6 +149,11 @@
                     "description": "Short name.",
                     "type": "string"
                 },
+                "model": {
+                    "description": "Index of the model in the document's models array on which this video is played.",
+                    "type": "integer",
+                    "minimum": 0
+                },
                 "uris": {
                     "description": "Location of the video resource, absolute URL or path relative to this document with language key",
                     "type": "object"

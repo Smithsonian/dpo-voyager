@@ -30,7 +30,7 @@ export interface IMeta
     images?: IImage[];
     articles?: IArticle[];
     audio?: IMediaClip[];
-    video?: IMediaClip[];
+    video?: IVideoClip[];
     actions?: IAction[];
     leadArticle?: Index;
 }
@@ -89,6 +89,11 @@ export interface IMediaClip
     uris: Dictionary<string>;
     captionUris: Dictionary<string>;
     durations: Dictionary<string>;
+}
+
+export interface IVideoClip extends IMediaClip
+{
+    model?: Index;
 }
 
 /**
