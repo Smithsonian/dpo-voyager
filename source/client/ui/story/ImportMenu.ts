@@ -33,18 +33,24 @@ export default class ImportMenu extends Popup
     protected url: string;
     protected language: CVLanguageManager = null;
     protected filename: string = "";
+    /** The file picked in the menu, when it's shown without one */
+    protected file: File = null;
     protected errorString: string = "";
     protected modelOptions: {name: string, id: string}[] = [];
     protected qualitySelection: EDerivativeQuality = null;
     protected parentSelection: {name: string, id: string} = null;
 
-    static show(parent: HTMLElement, language: CVLanguageManager, filename: string): Promise<[EDerivativeQuality, string]>
+    /**
+     * Ask for a model file's derivative quality and the model it goes to.
+     * Without a file name, the menu has a file picker and resolves with the picked file.
+     */
+    static show(parent: HTMLElement, language: CVLanguageManager, filename?: string): Promise<[EDerivativeQuality, string, File?]>
     {
         const menu = new ImportMenu(language, filename);
         parent.appendChild(menu);
 
         return new Promise((resolve, reject) => {
-            menu.on("confirm", () => resolve([menu.qualitySelection, menu.parentSelection.name]));
+            menu.on("confirm", () => resolve([menu.qualitySelection, menu.parentSelection.name, menu.file]));
             menu.on("close", () => reject());
         });
     }
@@ -71,7 +77,11 @@ export default class ImportMenu extends Popup
 
     confirm()
     {
-        if(this.qualitySelection === null) {
+        if(!this.filename && !this.file) {
+            this.errorString = this.language.getUILocalizedString("Please select a file.");
+            this.requestUpdate();
+        }
+        else if(this.qualitySelection === null) {
             this.errorString = this.language.getUILocalizedString("Please select derivative quality.");
             this.requestUpdate();
         }
@@ -109,7 +119,8 @@ export default class ImportMenu extends Popup
         <div>
             <div class="ff-flex-column ff-fullsize">
                 <div class="ff-flex-row">
-                    <div class="ff-flex-spacer ff-title">${language.getUILocalizedString("File:")} <i>${this.filename}</i></div>
+                    <div class="ff-flex-spacer ff-title">${language.getUILocalizedString("File:")} ${this.filename ? html`<i>${this.filename}</i>`
+                        : html`<input type="file" accept=".glb" @change=${this.onFileChange}>`}</div>
                     <ff-button icon="close" transparent class="ff-close-button" title=${language.getUILocalizedString("Close")} @click=${this.close}></ff-button>
                 </div>
                 <div class="ff-flex-row">
@@ -160,6 +171,11 @@ export default class ImportMenu extends Popup
 
         this.parentSelection = this.modelOptions[index] || {name: (this.querySelector("#modelName") as HTMLInputElement).value, id: "-1"};
         this.requestUpdate();
+    }
+
+    protected onFileChange(e: Event)
+    {
+        this.file = (e.target as HTMLInputElement).files[0] || null;
     }
 
     protected onNameChange() {
