@@ -69,6 +69,17 @@ export default class CVMediaManager extends CAssetManager
         return this.system.getComponents(CVMeta);
     }
 
+    /**
+     * Import files into the scene, as the Navigator's "Import" button does:
+     * by the host if it takes the import over (see {@link ImportFilesEvent}), with the model import menu otherwise.
+     */
+    openImport()
+    {
+        if (!this.handleHostImport([])) {
+            this.handleModelImport();
+        }
+    }
+
     create()
     {
         super.create();
@@ -198,22 +209,34 @@ export default class CVMediaManager extends CAssetManager
         }
     }
 
-    protected handleModelImport(filepath: string) {
+    /**
+     * Ask what an uploaded model file is for, and add it to the scene.
+     * @param filepath the uploaded file, or none for the menu to pick one, uploaded once confirmed
+     */
+    protected handleModelImport(filepath?: string) {
         const mainView : MainView = document.getElementsByTagName('voyager-story')[0] as MainView;
         const activeDoc = this.getMainComponent(CVDocumentProvider).activeComponent;
-        const filename = filepath.substr(filepath.lastIndexOf("/") + 1);
+        const filename = filepath?.substr(filepath.lastIndexOf("/") + 1);
 
-        ImportMenu.show(mainView, activeDoc.setup.language, filename).then(([quality, parentName]) => {
-            const model = this.getSystemComponents(CVModel2).find(element => element.node.name === parentName);
-            this.applyImport({
-                kind: "model",
-                target: model ? model.id : null,
-                name: parentName,
-                derivatives: [{ quality: EDerivativeQuality[quality] as TDerivativeQuality, uri: filepath }],
+        ImportMenu.show(mainView, activeDoc.setup.language, filename).then(([quality, parentName, file]) => {
+            const uploaded = file ? this.uploadFile(file.name, file, this.root).then(() => file.name) : Promise.resolve(filepath);
+            return uploaded.then(uri => {
+                const model = this.getSystemComponents(CVModel2).find(element => element.node.name === parentName);
+                this.applyImport({
+                    kind: "model",
+                    target: model ? model.id : null,
+                    name: parentName,
+                    derivatives: [{ quality: EDerivativeQuality[quality] as TDerivativeQuality, uri }],
+                });
             });
         }).catch(e => {
-            const asset = this.getAssetByPath(filepath);
-            this.delete(asset);
+            if (filepath) {
+                const asset = this.getAssetByPath(filepath);
+                this.delete(asset);
+            }
+            else if (e) {
+                console.error("Import failed:", e);
+            }
         });
     }
 
