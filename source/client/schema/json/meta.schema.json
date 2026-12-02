@@ -169,7 +169,8 @@
             },
             "required": [
                 "id",
-                "uris"
+                "uris",
+                "model"
             ]
         },
         "action": {

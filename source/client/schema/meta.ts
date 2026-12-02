@@ -93,7 +93,7 @@ export interface IMediaClip
 
 export interface IVideoClip extends IMediaClip
 {
-    model?: Index;
+    model: Index;
 }
 
 /**
