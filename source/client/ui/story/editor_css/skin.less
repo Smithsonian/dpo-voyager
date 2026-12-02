@@ -1,0 +1,231 @@
+/**
+ * 3D Foundation Project
+ * Copyright 2025 Smithsonian Institution
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+// Voyager skin for the article editor, compiled from TinyMCE's own skin sources.
+// @tinymce/oxide is pinned to the release matching the tinymce package: bump both together.
+//
+// Oxide derives everything from the variables below. LESS evaluates variables lazily,
+// so definitions placed after the import override oxide's defaults everywhere they are used.
+
+@import '@tinymce/oxide/src/less/theme/theme';
+@import 'voyager-theme';
+
+////////////////////////////////////////////////////////////////////////////////
+// ROOT VARIABLES
+
+@background-color: @voyager-background;
+@color-white: @voyager-text-light;
+@color-black: #000;
+@color-error: @voyager-error;
+@color-success: @voyager-success;
+@font-stack: @voyager-font;
+
+@border-color: @voyager-background-light;
+@text-color: @voyager-text;
+@tinymce-separator-color: @border-color;
+
+@panel-border-radius: 0;
+@control-border-radius: 0;
+
+@font-size-base: @voyager-font-size;
+@font-size-xs: 0.75rem;
+@font-size-sm: @font-size-base;
+@font-size-lg: 1rem;
+@line-height-base: @voyager-line-height;
+
+////////////////////////////////////////////////////////////////////////////////
+// EDITOR FRAME, TOOLBAR, MENUS
+
+@tinymce-border-color: @voyager-background-darker;
+@tinymce-border-radius: 0;
+@tinymce-border-width: 1px;
+@editor-header-border: 2px solid @tinymce-border-color; // dark, as .sv-task-bar's bottom border
+@editor-header-box-shadow: none;
+@edit-area-iframe-background-color: @voyager-background-dark;
+@statusbar-resize-handle-radius: 0; // oxide derives it from the frame radius, negative at 0
+
+// Flat like Story's task bar: no vertical spacing, groups split by a full-height 1px bar
+// (.sv-divider), no line between wrapped rows (overflow drawer)
+@toolbar-button-spacing-y: 0px; // with a unit: oxide adds 1 to it for colour swatches
+@toolbar-button-height: 34px; // square: oxide's @toolbar-button-width is 34px
+@toolbar-group-separator-color: @tinymce-separator-color;
+@toolbar-group-padding-x: 5px; // 6px either side of the bar, counting the buttons' 1px right margin
+@toolbar-row-separator-color: transparent;
+
+@toolbar-button-border-radius: 0;
+@toolbar-button-text-color: @voyager-text;
+@toolbar-button-icon-color: @voyager-text;
+@toolbar-button-hover-background-color: @voyager-background-light;
+@toolbar-button-hover-text-color: @voyager-text-light;
+@toolbar-button-hover-icon-color: @voyager-text-light;
+// Toggled-on (bold, alignment, lists…), as ff-button[selected]
+@toolbar-button-enabled-background-color: @voyager-primary;
+@toolbar-button-active-background-color: @voyager-primary-dark;
+
+// Styles dropdown: plain like the other toolbar buttons, as in Voyager's task bar
+@toolbar-button-bespoke-background-color: transparent;
+
+// File tree of the source fields' browse button (ArticleEditor.openFilePicker), as the toolbar
+@tree-button-border-radius: 0;
+@tree-button-text-color: @voyager-text;
+@tree-button-icon-color: @voyager-text;
+@tree-button-hover-text-color: @voyager-text-light;
+@tree-button-enabled-background-color: @voyager-primary;
+@tree-button-active-background-color: @voyager-primary-dark;
+
+@menu-background-color: @background-color;
+@menu-border-color: @tinymce-separator-color;
+@menu-box-shadow: @voyager-window-shadow;
+
+////////////////////////////////////////////////////////////////////////////////
+// DIALOGS
+
+@dialog-backdrop-background-color: @voyager-modal-backdrop;
+@dialog-background-color: @background-color;
+@dialog-border-width: 1px;
+@dialog-border-radius: 0;
+@dialog-box-shadow: @voyager-window-shadow;
+@dialog-tab-column-max-width: none; // tabs as a row, see LAYOUT
+@dialog-title-text-color: @voyager-text-light;
+@dialog-footer-separator-border: 1px solid @tinymce-separator-color;
+// Voyager's modal padding all around: the close button sits as far from the top border as
+// from the right one. Below the header, .ff-title's 1em bottom margin.
+@dialog-header-padding: @voyager-modal-padding @voyager-modal-padding 1em;
+@dialog-body-padding: 0 @voyager-modal-padding @voyager-modal-padding;
+@dialog-footer-padding: @voyager-modal-padding;
+@dialog-body-link-color: @voyager-info;
+@dialog-body-link-hover-color: @voyager-text-light;
+@dialog-body-link-active-color: @voyager-text-light;
+// The first tab gets focus when a dialog opens: no background, see :focus-visible below
+@dialog-nav-focus-background-color: transparent;
+
+@form-group-vertical-spacing: @pad-sm;
+
+// Inputs, as .ff-line-edit / .sv-property-field: darker background, no visible frame.
+// The border stays (transparent) so focus doesn't shift the layout.
+@textfield-background-color: @voyager-background-darker;
+@textfield-border-color: transparent;
+@textfield-text-color: @voyager-text-light;
+@textfield-height: 30px;
+@textfield-line-height: 20px;
+@textfield-pad-x: 6px;
+@textfield-focus-box-shadow: none;
+@textfield-disabled-background-color: @voyager-background-dark;
+@textfield-disabled-text-color: @voyager-text-disabled;
+@listbox-button-chevron-color: @voyager-icon;
+
+@checkbox-unselected-color: @voyager-icon;
+@checkbox-selected-color: @voyager-primary-light;
+
+// Buttons, as .ff-button.ff-control
+@button-font-weight: @font-weight-normal;
+@button-hover-background-color: @voyager-primary-light;
+@button-active-background-color: @voyager-primary-dark;
+@button-disabled-background-color: @voyager-primary-dark;
+@button-disabled-text-color: @voyager-text-disabled;
+@button-focus-outline: 0 0 0 1px @voyager-primary-light;
+
+@button-secondary-background-color: @voyager-background-light;
+@button-secondary-text-color: @voyager-text;
+@button-secondary-hover-background-color: @voyager-background-lighter;
+@button-secondary-hover-text-color: @voyager-text-light;
+@button-secondary-active-background-color: @voyager-background;
+@button-secondary-disabled-text-color: @voyager-text-disabled;
+
+// Icon-only buttons (dialog close, image dimension lock), as .ff-button.ff-transparent
+@button-naked-icon-color: @voyager-icon;
+@button-naked-hover-background-color: @voyager-background-light;
+@button-naked-hover-icon-color: @voyager-text-light;
+@button-naked-active-background-color: @voyager-background-lighter;
+@button-naked-disabled-background-color: transparent;
+@button-naked-disabled-icon-color: @voyager-icon-disabled;
+
+////////////////////////////////////////////////////////////////////////////////
+// LAYOUT
+// Rules oxide doesn't expose as variables.
+
+.tox {
+  // Flat toolbar (see @toolbar-button-spacing-y): oxide adds 1px above buttons regardless,
+  // to make room for its row separator, and pads the header.
+  .tox-tbtn,
+  .tox-tbtn--select,
+  .tox-split-button {
+    margin-top: 0;
+  }
+
+  &:not(.tox-tinymce-inline) .tox-editor-header {
+    padding: 0;
+  }
+
+  // oxide separates the body's blocks by 16px
+  .tox-dialog__body-content > * {
+    margin-top: @voyager-modal-padding;
+  }
+
+  // Tabbed dialogs (image: General / Advanced / Upload): tabs as a row above the content,
+  // the layout oxide only uses below its small-screen breakpoint.
+  .tox-dialog__body {
+    flex-direction: column;
+  }
+
+  .tox-dialog__body-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    gap: @pad-md;
+  }
+
+  .tox-dialog__body-nav-item {
+    margin-bottom: 0;
+    padding-bottom: @pad-xs;
+  }
+
+  // oxide colours the active tab as a link
+  .tox-dialog__body-nav-item--active {
+    border-bottom-color: @voyager-primary;
+    color: @voyager-text-light;
+  }
+
+  .tox-dialog__body-nav-item:focus-visible {
+    outline: 1px solid @voyager-primary; // as ff-ui's *:focus-visible
+  }
+
+  // A dialog opened over another (the source fields' file picker) is visibly smaller, so the
+  // one below shows around it instead of looking replaced. Its body scrolls past the height.
+  .tox-dialog-wrap ~ .tox-dialog-wrap {
+    .tox-dialog {
+      max-width: 360px;
+      max-height: 320px;
+    }
+
+    // let the body shrink to the scrolling content, rather than push the footer out
+    .tox-dialog__content-js,
+    .tox-dialog__body {
+      min-height: 0;
+    }
+  }
+
+  // oxide hardcodes a white drop zone (image dialog's Upload tab)
+  .tox-dropzone {
+    background: @voyager-background-darker;
+  }
+
+  // Labels sit above their field: oxide pads them on the right (as if inline) and not below.
+  // Scoped to forms: oxide's .tox-toolbar-label extends `.tox .tox-label` rulesets.
+  .tox-form .tox-label {
+    padding: 0 0 @pad-xs 0;
+  }
+}
