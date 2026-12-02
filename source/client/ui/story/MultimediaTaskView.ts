@@ -55,11 +55,13 @@ export default class MultimediaTaskView extends TaskView<CVMultimediaTask>
         super.connected();
         this.task.on("update", this.onUpdate, this);
         this.activeDocument.setup.audio.outs.narrationPlaying.on("value", this.onUpdate, this);
+        this.activeDocument.setup.video.outs.isPlaying.on("value", this.onUpdate, this);
     }
 
     protected disconnected()
     {
         this.activeDocument.setup.audio.outs.narrationPlaying.off("value", this.onUpdate, this);
+        this.activeDocument.setup.video.outs.isPlaying.off("value", this.onUpdate, this);
         this.task.off("update", this.onUpdate, this);
         super.disconnected();
     }
