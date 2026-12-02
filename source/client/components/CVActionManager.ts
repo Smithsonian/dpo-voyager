@@ -63,6 +63,7 @@ export default class CVActionManager extends Component
     private _enableLoadCache: Dictionary<boolean> = {};
     private _visibilityLoadCache: {annotation: Annotation, visibility: boolean}[] = [];
     private _visibilityStateCache: {annotation: Annotation, visibility: boolean}[] = [];
+    private _activeVideoActionId: string = "";
 
     private _actionQueue = [];
 
@@ -172,6 +173,30 @@ export default class CVActionManager extends Component
                 this._activeClips.splice(idx,1);
             }
         }
+        else if (action.type == EActionType[EActionType.PlayVideo] as TActionType) {
+            this.setup.video.stop();
+
+            if (this._activeVideoActionId === action.id) {
+                this._activeVideoActionId = "";
+            }
+        }
+    }
+
+    applyVideoActionOptions(action: IAction)
+    {
+        if (action.type !== EActionType[EActionType.PlayVideo] as TActionType) {
+            return;
+        }
+
+        if (this._activeVideoActionId !== action.id) {
+            return;
+        }
+
+        this.setup.video.applyPlaybackOptions({
+            loop: !!action.videoLoop,
+            muted: !!action.videoMuted
+        }, action.videoId);
+
     }
 
     refreshActions() {
@@ -278,7 +303,7 @@ export default class CVActionManager extends Component
                 const loadActions = meta.actions.items.filter(item => item.trigger == EActionTrigger[EActionTrigger.OnLoad] as TActionTrigger);
                 if(loadActions.length > 0) {
                     loadActions.forEach((action) => {
-                        if(action.type !== EActionType[EActionType.PlayAudio] as TActionType) {
+                        if(action.type !== EActionType[EActionType.PlayAudio] as TActionType && action.type !== EActionType[EActionType.PlayVideo] as TActionType) {
                             this.playAction(model, action);
                         }
                     });
@@ -315,7 +340,7 @@ export default class CVActionManager extends Component
             const actions = meta.actions.items.filter(item => {return id.length > 0 && item.annotationId == id});
             if(actions.length > 0) {
                 actions.forEach((action) => {
-                    if(action.type == EActionType[EActionType.PlayAudio] as TActionType) {
+                    if(action.type == EActionType[EActionType.PlayAudio] as TActionType || action.type == EActionType[EActionType.PlayVideo] as TActionType) {
                         this.playAction(null, action);
                     }
                     else {
@@ -363,12 +388,14 @@ export default class CVActionManager extends Component
                 });
                 if(actions.length > 0) {
                     actions.forEach((action) => {
-                        if(action.type !== EActionType[EActionType.PlayAudio] as TActionType) {
+                        if(action.type !== EActionType[EActionType.PlayAudio] as TActionType && action.type !== EActionType[EActionType.PlayVideo] as TActionType) {
                             const model = meta.node.getComponent(CVModel2);
                             this._actionQueue.push({model: model, action: action}); // queue actions to play when tour transition ends
                         }
                         /*else if(action.type == EActionType[EActionType.PlayAudio] as TActionType) {
                             this.setup.audio.play(action.audioId, true);
+                        } else if(action.type == EActionType[EActionType.PlayVideo] as TActionType) {
+                            this.setup.video.play(action.videoId, true);
                         }*/
                     });
                 }
@@ -430,6 +457,25 @@ export default class CVActionManager extends Component
 
         if(action.type == EActionType[EActionType.PlayAudio] as TActionType) {
             this.setup.audio.play(action.audioId, true);
+        }
+        else if(action.type == EActionType[EActionType.PlayVideo] as TActionType) {
+            if (action.trigger == EActionTrigger[EActionTrigger.OnClick] as TActionTrigger &&
+                this._activeVideoActionId === action.id &&
+                this.setup.video.outs.isPlaying.value) {
+                this.setup.video.pause();
+                return;
+            }
+
+            const clipUri = this.setup.video.getVideoClipUri(action.videoId);
+            if (!clipUri) {
+                console.warn("No playable video clip found for action", action.id, action.videoId);
+                return;
+            }
+
+            const shouldLoop = !!action.videoLoop;
+            const shouldMute = !!action.videoMuted;
+            this.setup.video.play(action.videoId, true, { loop: shouldLoop, muted: shouldMute });
+            this._activeVideoActionId = action.id;
         }
         else if(action.type == EActionType[EActionType.PlayAnimation] as TActionType) {
             // Don't retrigger looping actions
