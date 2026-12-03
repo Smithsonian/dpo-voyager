@@ -69,6 +69,8 @@ export default class RectLightHelper extends Object3D {
   }
 
 	dispose() {
+    super.dispose();
+    
     this.lines.geometry.dispose();
     this.area.geometry.dispose();
 

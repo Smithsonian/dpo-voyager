@@ -36,6 +36,8 @@ export default class LightHelper extends Object3D {
   }
 
 	dispose() {
+    super.dispose();
+    
     this.source.geometry.dispose();
     this.material.dispose();
 	}
