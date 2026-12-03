@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { Material, Matrix4, Object3D, Vector3 } from "three";
+import { Matrix4, Object3D, Vector3 } from "three";
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -24,6 +24,15 @@ const _vec3 = new Vector3( 1, 0, 0 );
 export function clamp(value: number, min: number, max: number)
 {
     return Math.min(Math.max(value, min), max);
+}
+
+/** Check for vector equality accounting for floating point drift */
+export function vectorIsEqual(v1, v2, epsilon = 1e-6) {
+    return (
+        Math.abs(v1.x - v2.x) < epsilon &&
+        Math.abs(v1.y - v2.y) < epsilon &&
+        Math.abs(v1.z - v2.z) < epsilon
+    );
 }
 
 /** Accumulates transforms from current object to root. */
