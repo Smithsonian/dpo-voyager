@@ -270,8 +270,8 @@ export default class CameraController implements IManip
         // stay on the same turn as the current heading to avoid spinning when tweening
         head += 360 * Math.round((orbit.y - head) / 360);
 
-        orbit.x = math.limit(pitch, this.minOrbit.x, this.maxOrbit.x);
-        orbit.y = math.limit(head, this.minOrbit.y, this.maxOrbit.y);
+        //orbit.x = math.limit(pitch, this.minOrbit.x, this.maxOrbit.x);
+        //orbit.y = math.limit(head, this.minOrbit.y, this.maxOrbit.y);
         offset.set(0, 0, math.limit(distance, this.minOffset.z, this.maxOffset.z));
         pivot.copy(position);
     }
