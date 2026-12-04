@@ -28,6 +28,9 @@ import { ILineEditChangeEvent } from "@ff/ui/LineEdit";
 import uniqueId from "@ff/core/uniqueId";
 import CVModel2 from "client/components/CVModel2";
 import CLight from "@ff/scene/components/CLight";
+import MessageBox from "@ff/ui/MessageBox";
+import CVMeta from "client/components/CVMeta";
+import { EActionType, IAction, TActionType } from "client/schema/meta";
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -202,6 +205,7 @@ export default class StatePanel extends DocumentView
 
             this.snapshots.setState(newState);
             this.snapshots.deltaStates.push(newState);
+            this.snapshots.outs.update.set();
             
             this._activeIndex = this.snapshots.deltaStates.length - 1;
             this.setActiveState(newState.id);
@@ -213,10 +217,46 @@ export default class StatePanel extends DocumentView
 
     protected onClickDelete()
     {
-        this.snapshots.deleteState(this.activeState.id);
+        const state = this.activeState;
+        const actions = this.getStateActions(state.id);
 
-        const idx = this.snapshots.deltaStates.findIndex(state => state.id === this.activeState.id);
+        if(actions.length === 0) {
+            this.deleteState(state);
+            return;
+        }
+
+        // Actions can't change to a deleted state: they go with it
+        const language = this.activeDocument.setup.language;
+        const names = actions.map(({ action }) => `"${action.name}"`).join(", ");
+        MessageBox.show(language.getUILocalizedString("Delete State"),
+            language.getUILocalizedString("These actions change to this state and will be deleted with it:") + " " + names,
+            "warning", "ok-cancel").then(result => {
+                if(result.ok && this.activeState === state) {
+                    actions.forEach(({ meta, action }) => meta.actions.remove(action));
+                    this.deleteState(state);
+                }
+            });
+    }
+
+    /** Returns the state change actions that change to the given state. */
+    protected getStateActions(stateId: string): { meta: CVMeta, action: IAction }[]
+    {
+        const actions: { meta: CVMeta, action: IAction }[] = [];
+        this.system.getComponents(CVMeta).forEach(meta => meta.actions.items.forEach(action => {
+            if(action.type == EActionType[EActionType.StateChange] as TActionType && action.stateId === stateId) {
+                actions.push({ meta, action });
+            }
+        }));
+        return actions;
+    }
+
+    protected deleteState(state: IDeltaState)
+    {
+        this.snapshots.deleteState(state.id);
+
+        const idx = this.snapshots.deltaStates.findIndex(delta => delta.id === state.id);
         this.snapshots.deltaStates.splice(idx, 1);
+        this.snapshots.outs.update.set();
 
         this.activeState = null;
         this._activeIndex = null;
