@@ -112,6 +112,8 @@ export default class CVActionManager extends Component
 
         this.graph.components.on(CVModel2, this.onModelComponent, this);
         this.graph.components.on(CVSnapshots, this.onSnapshotsComponent, this);
+        this.system.components.on(CVMeta, this.onMetaComponent, this);
+        this.system.components.getArray(CVMeta).forEach(meta => meta.actions.on("update", this.refreshActions, this));
         this.system.on<IPointerEvent>("pointer-up", this.onPointerUp, this);
         this.viewer.on<IViewerUpdateEvent>("annotation-activate", this.onAnnotationActivate, this);
         this.viewer.outs.sceneLoaded.on("value", this.onSceneLoad, this);
@@ -126,6 +128,8 @@ export default class CVActionManager extends Component
         this.viewer.outs.sceneLoaded.off("value", this.onSceneLoad, this);
         this.viewer.off<IViewerUpdateEvent>("annotation-activate", this.onAnnotationActivate, this);
         this.system.off<IPointerEvent>("pointer-up", this.onPointerUp, this);
+        this.system.components.getArray(CVMeta).forEach(meta => meta.actions.off("update", this.refreshActions, this));
+        this.system.components.off(CVMeta, this.onMetaComponent, this);
         this.graph.components.off(CVSnapshots, this.onSnapshotsComponent, this);
         this.graph.components.off(CVModel2, this.onModelComponent, this);
 
@@ -174,7 +178,7 @@ export default class CVActionManager extends Component
         }
     }
 
-    refreshActions() {
+    protected refreshActions() {
         this._actions.length = 0;
         this.getSystemComponents(CVMeta).forEach((meta) => {
             const model = meta.node.getComponent(CVModel2, true);
@@ -238,6 +242,19 @@ export default class CVActionManager extends Component
         else if (event.remove) {
             component.off<IModelLoadEvent>("model-load", (event) => this.onModelLoad(event, component), this);
         }
+        // a model's actions are in the meta on its node
+        this.refreshActions();
+    }
+
+    protected onMetaComponent(event: IComponentEvent<CVMeta>)
+    {
+        if (event.add) {
+            event.object.actions.on("update", this.refreshActions, this);
+        }
+        else if (event.remove) {
+            event.object.actions.off("update", this.refreshActions, this);
+        }
+        this.refreshActions();
     }
 
     protected onSnapshotsComponent(event: IComponentEvent<CVSnapshots>)
@@ -447,6 +464,11 @@ export default class CVActionManager extends Component
         }
         else if(action.type == EActionType[EActionType.StateChange] as TActionType) {
             const machine = this.setup.snapshots;
+            // The state may not have been chosen yet, or may have been deleted
+            if(!machine.deltaStates.some(state => state.id === action.stateId)) {
+                console.warn(`action '${action.name}' has no state to change to`);
+                return;
+            }
             if(machine.outs.tweening.value) {
                 // If this state change is already in progress, don't retrigger
                 if(machine.ins.id.value === action.stateId) {

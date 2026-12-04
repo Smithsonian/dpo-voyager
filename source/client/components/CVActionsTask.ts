@@ -20,7 +20,7 @@ import Document from "@ff/core/Document";
 import CVTask, { types } from "./CVTask";
 import ActionsTaskView from "../ui/story/ActionsTaskView";
 
-import { Node } from "@ff/graph/Component";
+import { IComponentEvent, Node } from "@ff/graph/Component";
 import CVDocument from "./CVDocument";
 import CVActionManager from "./CVActionManager";
 import { EActionTrigger, EActionType, EActionPlayStyle, TActionTrigger, TActionType, TActionPlayStyle } from "client/schema/meta";
@@ -90,10 +90,14 @@ export default class CVActionsTask extends CVTask
     create()
     {
         super.create();
+        this.system.components.on(CVMeta, this.onMetaComponent, this);
+        this.system.components.getArray(CVMeta).forEach(meta => meta.actions.on("update", this.onActionsUpdated, this));
     }
 
     dispose()
     {      
+        this.system.components.getArray(CVMeta).forEach(meta => meta.actions.off("update", this.onActionsUpdated, this));
+        this.system.components.off(CVMeta, this.onMetaComponent, this);
         super.dispose();
     }
 
@@ -142,15 +146,10 @@ export default class CVActionsTask extends CVTask
                 meta.actions.items = [action];
                 ins.activeId.setValue(action.id);
                 this.onActionChange();
-                this.synchActionOptions();
-                this.actionManager.refreshActions();
                 return true;
             }
             if (ins.delete.changed) {
                 meta.actions.remove(ins.activeId.value);
-                ins.activeId.setValue("");
-                this.synchActionOptions();
-                this.actionManager.refreshActions();
                 return true;
             }
 
@@ -323,6 +322,26 @@ export default class CVActionsTask extends CVTask
         this.emit("update");
     }
 
+    protected onMetaComponent(event: IComponentEvent<CVMeta>)
+    {
+        if (event.add) {
+            event.object.actions.on("update", this.onActionsUpdated, this);
+        }
+        else if (event.remove) {
+            event.object.actions.off("update", this.onActionsUpdated, this);
+        }
+        this.onActionsUpdated();
+    }
+
+    /** Actions were added or removed, here or elsewhere (e.g. along with their state). */
+    protected onActionsUpdated() {
+        if(this.ins.activeId.value && !this.meta?.actions.get(this.ins.activeId.value)) {
+            this.ins.activeId.setValue("");
+        }
+        this.synchActionOptions();
+        this.updateUI();
+    }
+
     // Update audio options
     protected synchAudioOptions() {
         const audioManager = this.activeDocument.setup.audio;
@@ -386,5 +405,11 @@ export default class CVActionsTask extends CVTask
         const stateOptions = ["None"];
         stateOptions.push(...states.map(state => state.title));
         this.ins.state.setOptions(stateOptions);
+
+        // states may have been added or deleted: keep pointing at the action's state
+        const action = this.meta?.actions.get(this.ins.activeId.value);
+        if(action) {
+            this.ins.state.setValue(states.findIndex(state => state.id === action.stateId) + 1, true);
+        }
     }
 }
