@@ -262,7 +262,7 @@ export default class CVAudioManager extends Component
 
     private mediaError(uri: string, error: MediaError): Error {
         const names = { 1: "AbortError", 2: "NetworkError", 3: "EncodingError", 4: "NotSupportedError" };
-        return new DOMException(`Failed to load audio at '${uri}': ${error?.message
+        return new DOMException(`Failed to load audio at '${uri}' [${names[error?.code]}] : ${error?.message
             || "media error " + error?.code}`, names[error?.code] || "MediaError");
     }
 
