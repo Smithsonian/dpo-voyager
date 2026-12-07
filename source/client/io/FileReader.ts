@@ -18,6 +18,7 @@
 import { LoadingManager } from "three";
 
 import fetchOk from "../utils/fetchOk";
+import { HTTPError } from "../utils/errors";
 
 ////////////////////////////////////////////////////////////////////////////////
 /**
@@ -48,6 +49,10 @@ export default class FileReader
                 signal,
             });
 
+            if (!result.ok) {
+                throw new HTTPError(url, result.status, result.statusText);
+            }
+
             return await result.json();
         }
         catch (error) {
@@ -73,6 +78,12 @@ export default class FileReader
             },
             signal,
         }).then(result => {
+            if (!result.ok) {
+                //this._loadingManager.itemError(url);
+                //this._loadingManager.itemEnd(url);
+                throw new HTTPError(url, result.status, result.statusText);
+            }
+
             //this._loadingManager.itemEnd(url);
             return result.text();
         });
