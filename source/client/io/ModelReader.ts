@@ -40,8 +40,9 @@ export default class ModelReader
 
     protected loading :Record<string, {listeners : {onload: (data:ArrayBuffer)=>any, onerror: (e:Error)=>any, signal:AbortSignal}[], abortController :AbortController}> = {}
 
+    protected getKTX2Loader: () => KTX2Loader;
+
     protected customDracoPath = null;
-    protected ktx2SupportDetected = false;
 
     set dracoPath(path: string) 
     {
@@ -54,15 +55,12 @@ export default class ModelReader
     setAssetPath(path: string){
         path = path.endsWith("/")? path.slice(0, -1):path;
         if(!this.customDracoPath) this.dracoPath = `${path}/js/draco/`;
-
-        /** 
-         * GLTFLoader.ktx2Loader has been here for a long time but only added to types definitions in r165
-         * We wait until now to require it because renderer.views is not defined until after update
-         */
-        ((this.gltfLoader as any).ktx2Loader as KTX2Loader).setTranscoderPath(`${path}/js/basis/`);
     }
 
-    constructor(loadingManager: LoadingManager, renderer: CRenderer)
+    /**
+     * @param getKTX2Loader shared, renderer-initialized KTX2Loader (see CVAssetReader.ktx2Loader)
+     */
+    constructor(loadingManager: LoadingManager, renderer: CRenderer, getKTX2Loader: () => KTX2Loader)
     {
         this.loadingManager = loadingManager;
 
@@ -72,31 +70,15 @@ export default class ModelReader
         this.gltfLoader = new GLTFLoader(loadingManager);
         this.gltfLoader.setDRACOLoader(dracoLoader);
         this.gltfLoader.setMeshoptDecoder(MeshoptDecoder);
-        const ktx2Loader = new KTX2Loader(loadingManager);
-        ktx2Loader.setTranscoderPath(DEFAULT_SYSTEM_ASSET_PATH + "js/basis/");
-        this.gltfLoader.setKTX2Loader(ktx2Loader);
+        this.getKTX2Loader = getKTX2Loader;
     }
 
     dispose()
     {
         this.gltfLoader.dracoLoader.dispose();
-        ((this.gltfLoader as any).ktx2Loader as KTX2Loader).dispose();   // TODO: Update type definitions for loader access
         this.gltfLoader.setDRACOLoader(null);
         this.gltfLoader.setKTX2Loader(null);
         this.gltfLoader = null;
-    }
-
-    /**
-     * KTX2 transcoding targets depend on the renderer's capabilities.
-     * Detected on first use, as no render view exists yet when the reader is created.
-     */
-    protected detectKTX2Support()
-    {
-        const view = this.renderer.views[0];
-        if (!this.ktx2SupportDetected && view) {
-            ((this.gltfLoader as any).ktx2Loader as KTX2Loader).detectSupport(view.renderer);
-            this.ktx2SupportDetected = true;
-        }
     }
 
     isValid(url: string): boolean
@@ -116,7 +98,8 @@ export default class ModelReader
         let resourcePath = LoaderUtils.extractUrlBase( url );
         return this.loadModel(url, {signal})
         .then(data=> {
-            this.detectKTX2Support();
+            // the KTX2 loader is only initialized for the renderer once a view exists
+            this.gltfLoader.setKTX2Loader(this.getKTX2Loader());
             return this.gltfLoader.parseAsync(data, resourcePath);
         })
         .then(gltf=> {

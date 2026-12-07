@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import { PMREMGenerator, WebGLRenderTarget, Texture, Euler } from "three";
+import { PMREMGenerator, Texture, CompressedTexture, Euler, CubeUVReflectionMapping } from "three";
 
 import Component, { IComponentEvent, types } from "@ff/graph/Component";
 import CVAssetManager from "./CVAssetManager";
@@ -32,7 +32,23 @@ import CVModel2, { IModelLoadEvent } from "./CVModel2";
 import { TImageQuality, TImageUsage } from "client/schema/meta";
 
 
+// Maps go through the PMREMGenerator at load, unless they already are its output (see isCubeUVAtlas).
 const images = ["studio_small_08_1k.hdr", "capture_tent_mockup-v2-1k.hdr", "spruit_sunrise_1k_HDR.hdr"];
+
+/**
+ * Whether a texture is laid out as the PMREMGenerator's output (CubeUV atlas), so it can be
+ * used as an environment map as is. Its 3:4 aspect ratio sets it apart from equirectangular
+ * maps (2:1): 3 * max(cubeSize, 112) by 4 * cubeSize texels, cubeSize a power of two (see
+ * PMREMGenerator._allocateTargets; the width stays at 336 below a cubeSize of 112).
+ * Only textures that are not flipped at upload (KTX2) match: render targets aren't flipped.
+ * The layout belongs to three.js: an atlas made with another version may not match it.
+ */
+function isCubeUVAtlas(texture: Texture): boolean
+{
+    const cubeSize = texture.height / 4;
+    return !texture.flipY && Number.isInteger(Math.log2(cubeSize))
+        && texture.width === 3 * Math.max(cubeSize, 16 * 7);
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -54,7 +70,10 @@ export default class CVEnvironment extends Component
 
     ins = this.addInputs(CVEnvironment.envIns);
 
-    private _target: WebGLRenderTarget = null;
+    /** texture assigned to scene.environment / scene.background */
+    private _envMap: Texture = null;
+    /** what owns _envMap's GPU memory: the PMREM render target, or the baked texture itself */
+    private _envMapOwner: { dispose(): void } = null;
     private _pmremGenerator :PMREMGenerator = null;
     private _currentIdx = 0;
     private _loadRequestId = 0;
@@ -112,12 +131,7 @@ export default class CVEnvironment extends Component
             this.sceneNode.scene.background = null;
         }
 
-        if(this._target) {
-            //this._target.texture?.dispose();
-            //this._target.texture = null;
-            this._target.dispose();
-            this._target = null;
-        }
+        this.releaseEnvMap();
         this._pmremGenerator?.dispose();
         this._pmremGenerator = null;
         super.dispose();
@@ -156,25 +170,24 @@ export default class CVEnvironment extends Component
             {
                 this.loadEnvironmentMap();
             }
-            this.sceneNode.scene.environment = ins.enabled.value ? this._target?.texture : null;
+            this.sceneNode.scene.environment = ins.enabled.value ? this._envMap : null;
         }
         if(ins.visible.changed && this._loadingCount == 0)
         { 
-            if(ins.visible.value && this._target === null) 
+            if(ins.visible.value && this._envMap === null) 
             {
                 this.loadEnvironmentMap();
             }
             else {
-                this.sceneNode.scene.background = ins.visible.value ? this._target?.texture : null;
+                this.sceneNode.scene.background = ins.visible.value ? this._envMap : null;
                 ins.visible.value && this.sceneNode.scene.background ? (this.sceneNode.scene.background as Texture).needsUpdate = true : null;
                 this.background.ins.visible.setValue(!ins.visible.value);
             }
         }
 
         // Optimization to dispose when map is not being used at all
-        if(this._target && !ins.enabled.value && !ins.visible.value){
-            this._target.dispose();
-            this._target = null;
+        if(this._envMap && !ins.enabled.value && !ins.visible.value){
+            this.releaseEnvMap();
             this.sceneNode.scene.environment = null;
             this.sceneNode.scene.background = null;           
         }
@@ -207,19 +220,8 @@ export default class CVEnvironment extends Component
     protected loadEnvironmentMap() {
         const ins = this.ins;
 
-        if(ins.imageIndex.value != this._currentIdx || this._target === null) 
+        if(ins.imageIndex.value != this._currentIdx || this._envMap === null) 
         {
-            try {
-                if(this._pmremGenerator === null) {
-                    let renderer = this.renderer.views[0].renderer;
-                    if(!renderer) throw new Error(`No renderer found : can't generate environment`);
-                    this._pmremGenerator = new PMREMGenerator(this.renderer.views[0].renderer);
-                }
-            }
-            catch(e) {
-                console.error("Failed to compile environment map : ", e);
-            }
-
             const mapName = this._imageOptions[ins.imageIndex.value];
             if(!mapName) {
                 throw new Error("Error loading map name for image index " + ins.imageIndex.value);
@@ -249,11 +251,35 @@ export default class CVEnvironment extends Component
         const mapIdx = this._imageOptions.indexOf(name);
 
         if(requestId === this._loadRequestId && mapIdx == ins.imageIndex.value) {
-            const previousTarget = this._target;
-            this._target = this._pmremGenerator.fromEquirectangular(texture);
+            const previousOwner = this._envMapOwner;
 
-            this.sceneNode.scene.environment = ins.enabled.value ? this._target.texture : null;
-            this.sceneNode.scene.background = ins.visible.value ? this._target.texture : null;
+            if(isCubeUVAtlas(texture)) {
+                // Already pre-filtered: use as is
+                texture.mapping = CubeUVReflectionMapping;
+                this._envMap = texture;
+                this._envMapOwner = texture;
+                texture = null;
+            }
+            else {
+                if(!texture.flipY) {
+                    // KTX2 images are stored top row first and KTX2Loader doesn't flip them
+                    if((texture as CompressedTexture).isCompressedTexture) {
+                        console.warn(`Environment map ${name} is upside down: compressed textures can't be flipped at upload`);
+                    }
+                    else {
+                        texture.flipY = true;
+                    }
+                }
+                if(this._pmremGenerator === null) {
+                    this._pmremGenerator = new PMREMGenerator(this.renderer.views[0].renderer);
+                }
+                const target = this._pmremGenerator.fromEquirectangular(texture);
+                this._envMap = target.texture;
+                this._envMapOwner = target;
+            }
+
+            this.sceneNode.scene.environment = ins.enabled.value ? this._envMap : null;
+            this.sceneNode.scene.background = ins.visible.value ? this._envMap : null;
             if(this.sceneNode.scene.environment) {
                 (this.sceneNode.scene.environment as Texture).needsUpdate = true;
             }
@@ -265,15 +291,22 @@ export default class CVEnvironment extends Component
             this.sceneNode.scene.backgroundRotation = _euler;
             this.renderer.forceRender();
 
-            if(previousTarget && previousTarget !== this._target) {
-                previousTarget.dispose();
+            if(previousOwner && previousOwner !== this._envMapOwner) {
+                previousOwner.dispose();
             }
         }
 
-        texture.dispose();
+        texture?.dispose();
         texture = null;
         this._loadingCount--;
         this.ins.visible.set();
+    }
+
+    protected releaseEnvMap()
+    {
+        this._envMapOwner?.dispose();
+        this._envMapOwner = null;
+        this._envMap = null;
     }
 
     protected onMetaComponent(event: IComponentEvent<CVMeta>)
