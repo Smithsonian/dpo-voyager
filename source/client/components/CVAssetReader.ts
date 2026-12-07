@@ -26,6 +26,7 @@ import FontReader, { IBitmapFont } from "../io/FontReader";
 import CVAssetManager from "./CVAssetManager";
 import CRenderer from "@ff/scene/components/CRenderer";
 import { Object3D, BufferGeometry, Texture } from "three";
+import { KTX2Loader } from "three/examples/jsm/loaders/KTX2Loader.js";
 import AudioReader from "client/io/AudioReader";
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -50,16 +51,23 @@ export default class CVAssetReader extends Component
 
     private systemAssetPath = null;
 
+    private _ktx2Loader: KTX2Loader;
+    private _ktx2SupportDetected = false;
+
     constructor(node: Node, id: string)
     {
         super(node, id);
 
         const loadingManager = this.assetManager.loadingManager;
 
+        this._ktx2Loader = new KTX2Loader(loadingManager);
+        this._ktx2Loader.setTranscoderPath(DEFAULT_SYSTEM_ASSET_PATH + "js/basis/");
+        const getKTX2Loader = () => this.ktx2Loader;
+
         this.fileLoader = new FileReader(loadingManager);
-        this.modelLoader = new ModelReader(loadingManager, this.renderer);
+        this.modelLoader = new ModelReader(loadingManager, this.renderer, getKTX2Loader);
         this.geometryLoader = new GeometryReader(loadingManager);
-        this.textureLoader = new TextureReader(loadingManager);
+        this.textureLoader = new TextureReader(loadingManager, getKTX2Loader);
         this.fontReader = new FontReader(loadingManager);
         this.audioReader = new AudioReader(loadingManager);
     }
@@ -67,7 +75,23 @@ export default class CVAssetReader extends Component
     dispose()
     {
         this.modelLoader.dispose();
+        this._ktx2Loader.dispose();
         super.dispose();
+    }
+
+    /**
+     * KTX2Loader shared by models and textures, so there is only one transcoder worker pool.
+     * Its transcoding targets depend on the renderer's capabilities: they are detected on
+     * first use, as no render view exists yet when the reader is created.
+     */
+    get ktx2Loader(): KTX2Loader
+    {
+        const view = this.renderer.views[0];
+        if (!this._ktx2SupportDetected && view) {
+            this._ktx2Loader.detectSupport(view.renderer);
+            this._ktx2SupportDetected = true;
+        }
+        return this._ktx2Loader;
     }
 
     protected get assetManager() {
@@ -88,6 +112,7 @@ export default class CVAssetReader extends Component
         this.fontReader.fontPath = assetPath;
         this.systemAssetPath = assetPath;
         this.modelLoader.setAssetPath(assetPath);
+        this._ktx2Loader.setTranscoderPath(assetPath.replace(/\/?$/, "/js/basis/"));
     }
 
     getSystemAssetUrl(assetPath: string) // TODO: Move to CVAssetManager
