@@ -263,6 +263,8 @@ export default class CameraController implements IManip
         }
         _vec3c.divideScalar(distance);
 
+        // TODO: Improve look-at rotation transition at viewing poles
+        /*
         // orbit rotation is Rz(roll) * Ry(head) * Rx(pitch): remove roll, then solve for pitch and head
         _vec3c.applyAxisAngle(_axisZ, -_vec3a.z);
         const pitch = Math.asin(math.limit(-_vec3c.y, -1, 1)) * math.RAD2DEG;
@@ -272,6 +274,8 @@ export default class CameraController implements IManip
 
         orbit.x = math.limit(pitch, this.minOrbit.x, this.maxOrbit.x);
         orbit.y = math.limit(head, this.minOrbit.y, this.maxOrbit.y);
+        */ 
+
         offset.set(0, 0, math.limit(distance, this.minOffset.z, this.maxOffset.z));
         pivot.copy(position);
     }
