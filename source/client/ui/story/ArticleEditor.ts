@@ -259,6 +259,11 @@ export default class ArticleEditor extends SystemView
             // and style sheets
             entity_encoding: "raw",
             valid_children: "+body[style]",
+            // Keep any element and attribute TinyMCE's schema doesn't know of (SVG, MathML, custom elements,
+            // empty icon elements, event handlers and scripts too), as articles were before they went through
+            // its parser. Dropping them protected nothing: the reader shows articles as they are stored,
+            // and whoever can save an article can write any file.
+            valid_elements: "*[*]",
             // resolve URLs entered relative to the article, as the reader does: inserted media can play in the editor
             urlconverter_callback: (url: string) => (this._assetPath && isArticleRelativeUrl(url))
                 ? this.assetManager.getAssetUrl(this.assetManager.getAssetBasePath(this._assetPath) + url) : url,
