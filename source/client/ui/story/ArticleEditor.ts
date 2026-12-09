@@ -53,12 +53,28 @@ import CVMediaManager, { IAssetOpenEvent, IAssetRenameEvent } from "../../compon
 import CVStandaloneFileManager from "../../components/CVStandaloneFileManager";
 import CVReader from "../../components/CVReader";
 
+import { isArticleRelativeUrl, mapArticleUrls, markUnsizedVideos, unmarkUnsizedVideos, unwrapMediaPreviews } from "../../utils/articleContent";
+
 
 ////////////////////////////////////////////////////////////////////////////////
 
 @customElement("sv-article-editor")
 export default class ArticleEditor extends SystemView
 {
+    /**
+     * HTML attributes TinyMCE's schema doesn't know of, which articles keep: embed codes rely on iframes'
+     * "referrerpolicy" (YouTube's does). Left out on purpose: iframes' "srcdoc" (HTML that wouldn't be
+     * sanitized), links' "ping" (tracking).
+     */
+    private static readonly addedAttributes: Record<string, string[]> = {
+        a: [ "referrerpolicy" ],
+        details: [ "name" ],
+        iframe: [ "referrerpolicy" ],
+        img: [ "decoding", "fetchpriority", "referrerpolicy" ],
+        source: [ "width", "height" ],
+        video: [ "playsinline" ],
+    };
+
     private _container: HTMLDivElement = null;
     private _overlay: HTMLElement = null;
     private _assetPath: string = "";
@@ -127,9 +143,9 @@ export default class ArticleEditor extends SystemView
             `;
         })
         .then(content => {
-            //this._editor.root.innerHTML = content;
-            tinymce.activeEditor.setContent(content, {format: "raw"});
+            // set first: URLs in the content are resolved against the article's location
             this._assetPath = assetPath;
+            tinymce.activeEditor.setContent(content);
         }).then(() => {
             tinymce.activeEditor.setDirty(false);
             if(this._overlay.parentElement === this) {
@@ -143,15 +159,13 @@ export default class ArticleEditor extends SystemView
         // remove line breaks
         content = content.replace(/[\n\r]/g, "");
 
+        content = markUnsizedVideos(unwrapMediaPreviews(content));
+
         // transform article-relative to absolute URLs
         const articleBasePath = this.assetManager.getAssetBasePath(articlePath);
 
-        content = content.replace(/(src=\")(.*?)(\")/g, (match, pre, assetUrl, post) => {
-            if (!assetUrl.startsWith("/") && !assetUrl.startsWith("http")) {
-                assetUrl = this.assetManager.getAssetUrl(articleBasePath + assetUrl);
-            }
-            return pre + assetUrl + post;
-        });
+        content = mapArticleUrls(content, url => isArticleRelativeUrl(url)
+            ? this.assetManager.getAssetUrl(articleBasePath + url) : url);
 
         return Promise.resolve(content);
     }
@@ -160,17 +174,22 @@ export default class ArticleEditor extends SystemView
     {
         const basePath = this.assetManager.getAssetBasePath(this._assetPath);
 
-        let content = tinymce.activeEditor.getContent({format: "raw"}); //this._editor.root.innerHTML;
+        // serialized, not "raw": the editor's DOM holds previews in place of iframe, video and audio elements
+        let content = unmarkUnsizedVideos(tinymce.activeEditor.getContent());
 
         // transform absolute to article-relative URLs
-        content = content.replace(/(src=\")(.*?)(\")/g, (match, pre, assetUrl, post) => {
-            if((assetUrl as string).startsWith("blob")) {
-                assetUrl = this.standaloneFileManager.blobUrlToFileUrl(assetUrl);
-                assetUrl = assetUrl.replace(CVMediaManager.articleFolder + "/", '');
-                return pre + assetUrl + post;
+        const sceneUrl = this.assetManager.getAssetUrl("");
+        content = mapArticleUrls(content, url => {
+            if(url.startsWith("blob:")) {
+                url = this.standaloneFileManager.blobUrlToFileUrl(url);
+                return url.replace(CVMediaManager.articleFolder + "/", '');
+            }
+            // keep URLs already relative to the article, links to other sites, anchors... as written
+            if (isArticleRelativeUrl(url) || !url.startsWith(sceneUrl)) {
+                return url;
             }
 
-            return pre + this.assetManager.getRelativeAssetPath(assetUrl, basePath) + post;
+            return this.assetManager.getRelativeAssetPath(url, basePath);
         });
 
         return this.assetWriter.putText(content, this._assetPath)
@@ -229,12 +248,20 @@ export default class ArticleEditor extends SystemView
             branding: false,
             automatic_uploads: true,
             images_reuse_filename: true,
-            link_assume_external_targets: 'https',
+            // ask: "https" would turn links to the scene's files ("audio.mp3") into "https://audio.mp3"
+            link_assume_external_targets: true,
             paste_as_text: true,
             content_css: false,
             font_css: this.assetReader.getSystemAssetUrl("fonts/fonts.css"),
             content_style: [contentCss, contentUiCss, contentOverrides].join('\n'),
             convert_urls: false,
+            // articles are loaded and saved through TinyMCE's parser: keep characters as written ("é", not "&eacute;"),
+            // and style sheets
+            entity_encoding: "raw",
+            valid_children: "+body[style]",
+            // resolve URLs entered relative to the article, as the reader does: inserted media can play in the editor
+            urlconverter_callback: (url: string) => (this._assetPath && isArticleRelativeUrl(url))
+                ? this.assetManager.getAssetUrl(this.assetManager.getAssetBasePath(this._assetPath) + url) : url,
             image_caption: true,
             link_default_target: '_blank',
             //link_target_list: false,
@@ -265,6 +292,16 @@ export default class ArticleEditor extends SystemView
             },
 
             setup: (editor) => {
+                editor.on("PreInit", () => {
+                    for (const [name, attributes] of Object.entries(ArticleEditor.addedAttributes)) {
+                        const rule = editor.schema.getElementRule(name);
+                        attributes.filter(attribute => rule && !rule.attributes[attribute]).forEach(attribute => {
+                            rule.attributes[attribute] = {};
+                            rule.attributesOrder.push(attribute);
+                        });
+                    }
+                });
+
                 editor.ui.registry.addButton('saveButton', {
                     text: 'Save',
                     icon: 'save',
