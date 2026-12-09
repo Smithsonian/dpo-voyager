@@ -262,6 +262,10 @@ export default class CVSnapshots extends CTweenMachine
         
         const id = this.addIns.deltaID.value;
         const state = this.getState(id) as IDeltaState;
+        if (!state?.paths) {
+            console.warn(`no state change with id '${id}'`);
+            return;
+        }
         this._deltaTargetCache = this.targets;
         this.targets = [];
         state.paths.forEach(path => {
