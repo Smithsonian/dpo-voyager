@@ -129,7 +129,7 @@ export default class CSunLight extends CLight {
     }
 
     get nonEditableProperties(): string[] {
-        return ["Light.Intensity", "Light.Color"];
+        return ["Light.Intensity", "Light.Color", "Light.TimeZone"];
     }
 
     protected sunDate(): Date {
