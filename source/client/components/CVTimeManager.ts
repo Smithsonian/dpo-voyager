@@ -45,6 +45,7 @@ export default class CVTimeManager extends Component
         if (event.add) {
             component.ins.latitude.on("value", () => this.onLatLongChanged(component), this);
             component.ins.longitude.on("value", () => this.onLatLongChanged(component), this);
+            this.onLatLongChanged(component);
         }
         else if (event.remove) {
             component.ins.latitude.off("value", () => this.onLatLongChanged(component), this);
