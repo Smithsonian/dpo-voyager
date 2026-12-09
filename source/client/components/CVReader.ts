@@ -31,6 +31,7 @@ import CVAssetReader from "./CVAssetReader";
 import CVAnalytics from "./CVAnalytics";
 
 import CVLanguageManager from "./CVLanguageManager";
+import { isArticleRelativeUrl, mapArticleUrls, unwrapMediaPreviews } from "../utils/articleContent";
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -181,15 +182,13 @@ export default class CVReader extends Component
         // remove line breaks
         content = content.replace(/[\n\r]/g, "");
 
+        content = unwrapMediaPreviews(content);
+
         // transform article-relative to absolute URLs
         const articleBasePath = this.assetManager.getAssetBasePath(articlePath);
 
-        content = content.replace(/(src=\")(.*?)(\")/g, (match, pre, assetUrl, post) => {
-            if (!assetUrl.startsWith("/") && !assetUrl.startsWith("http")) {
-                assetUrl = this.assetManager.getAssetUrl(articleBasePath + assetUrl);
-            }
-            return pre + assetUrl + post;
-        });
+        content = mapArticleUrls(content, url => isArticleRelativeUrl(url)
+            ? this.assetManager.getAssetUrl(articleBasePath + url) : url);
 
         return Promise.resolve(content);
     }
