@@ -28,7 +28,7 @@ import { ILineEditChangeEvent } from "@ff/ui/LineEdit";
 import uniqueId from "@ff/core/uniqueId";
 import CVModel2 from "client/components/CVModel2";
 import CLight from "@ff/scene/components/CLight";
-import MessageBox from "@ff/ui/MessageBox";
+import { showMessageBox } from "../MessageBox";
 import CVMeta from "client/components/CVMeta";
 import { EActionType, IAction, TActionType } from "client/schema/meta";
 
@@ -229,7 +229,7 @@ export default class StatePanel extends DocumentView
         // Actions can't change to a deleted state: they go with it
         const language = this.activeDocument.setup.language;
         const names = actions.map(({ action }) => `"${action.name}"`).join(", ");
-        MessageBox.show(language.getUILocalizedString("Delete State"),
+        showMessageBox(language.getUILocalizedString("Delete State"),
             language.getUILocalizedString("These actions change to this state and will be deleted with it:") + " " + names,
             "warning", "ok-cancel").then(result => {
                 if(result.ok && this.activeState === state) {
