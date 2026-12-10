@@ -248,6 +248,10 @@ export default class IIIFManifestWriter {
 
                 item.body.items.push(iiifAction);  // add trigger action
 
+                if(!action.enabled) {
+                    item["behavior"] = ["disabled"];
+                }
+
                 // add any dependent actions
                 const dependentActions = actions.filter(elem => elem.trigger === EActionTrigger[EActionTrigger.OnActionEnd] as TActionTrigger ||
                     elem.trigger === EActionTrigger[EActionTrigger.OnActionBegin] as TActionTrigger
@@ -690,6 +694,17 @@ export default class IIIFManifestWriter {
             case "StateChange":
                 // TODO: handle more than one state change target
                 return nodeMap[this.getStateChangeTargets(action)[0].id];
+            case "PlayAnimation":
+                const cvDocument = this.application.system.getComponent(CVDocument);
+                const models = cvDocument.innerGraph.getComponents(CVModel2);
+                let returnVal = "No Target Found!";
+                models.forEach(model => {
+                    const meta = model.node.getComponent(CVMeta, true);
+                    if(meta && meta.actions.items.some(item => action.id === item.id)) {
+                        returnVal =  nodeMap[model.id];
+                    }
+                });
+                return returnVal;
         }
     }
 
@@ -739,6 +754,16 @@ export default class IIIFManifestWriter {
                     "type": "Annotation"
                 },
                 "action": [this.getActionType(nextAction)]
+            }
+
+            if(nextAction.type === "PlayAnimation") {
+                iiifAction["selector"] = [
+                    {
+                      "type": "AnimationSelector",
+                      "value": nextAction.animation,
+                      "speed": nextAction.speed
+                    }
+                ]
             }
 
             activatingAnnotation.body.items.push(iiifAction);
