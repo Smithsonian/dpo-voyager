@@ -323,7 +323,7 @@ export default class CVActionsTask extends CVTask
     }
 
     // Update audio options
-    protected synchAudioOptions() {console.log("SYNCHING AUDIO");
+    protected synchAudioOptions() {
         const audioManager = this.activeDocument.setup.audio;
         const options = ["None"];
         options.push(...audioManager.getAudioList().map(clip => clip.name));

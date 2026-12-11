@@ -400,7 +400,7 @@ export default class IIIFManifestWriter {
 
                                 if(id) {
                                     const audioBody = {
-                                        "id": id,
+                                        "id": this.assetManager.getAssetUrl(id),
                                         "type": "Sound",
                                         "label": {"en": [clip.name]},
                                         "language": [ELanguageType[language.id].toLowerCase()],
@@ -412,7 +412,7 @@ export default class IIIFManifestWriter {
 
                                 if(capId) {
                                     const capBody = {
-                                        "id": capId,
+                                        "id": this.assetManager.getAssetUrl(capId),
                                         "type": "Text",
                                         "language": [ELanguageType[language.id].toLowerCase()],
                                         "format": "text/vtt",
@@ -741,10 +741,10 @@ export default class IIIFManifestWriter {
 
                 if(id) {
                     const audioBody = {
-                        "id": id,
+                        "id": this.assetManager.getAssetUrl(id),
                         "type": "Sound",
                         "label": {"en": [clip.name]},
-                        "language": ELanguageType[language.id].toLowerCase(),
+                        "language": [ELanguageType[language.id].toLowerCase()],
                         "format": "audio/mp3",
                         "duration": clip.durations[ELanguageType[language.id]]
                     }
@@ -753,9 +753,9 @@ export default class IIIFManifestWriter {
 
                 if(capId) {
                     const capBody = {
-                        "id": capId,
+                        "id": this.assetManager.getAssetUrl(capId),
                         "type": "Text",
-                        "language": ELanguageType[language.id].toLowerCase(),
+                        "language": [ELanguageType[language.id].toLowerCase()],
                         "format": "text/vtt",
                         "duration": clip.durations[ELanguageType[language.id]]
                     }

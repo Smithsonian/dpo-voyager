@@ -112,7 +112,10 @@ export default class IIIFManifestReader {
             const iiifCanvases = [];
             const iiifAudio = [];
             const iiifActivations = [];
+            const iiifSupplementing = [];
             let narrativeCaption = null;
+
+            const nodeMap: Dictionary<string> = {};
 
             // Set scene name
             cvScene.node.name = scene.getLabel().getValue() ?? "Scene";
@@ -146,6 +149,10 @@ console.log(annos);
                     iiifComments.push(anno);
                     return;
                 }
+                if(anno.getProperty("motivation").includes("supplementing")) {
+                    iiifSupplementing.push(anno);
+                    return;
+                }
 
                 const obj = anno.getBody()[0];
                 const body = obj.isSpecificResource() ? obj.getSource() : obj;
@@ -170,6 +177,7 @@ console.log(annos);
                         iiifCanvases.push(anno);
                         break;
                     case "sound":
+                    case "audio":
                         iiifAudio.push(anno);
                         break;
                     case "text":
@@ -333,41 +341,66 @@ console.log(annos);
 
             // only handle one scene-level audio element
             if(iiifAudio.length > 0) {
-                const audioBody = iiifAudio[0].getBody();
-                audioBody.forEach(option => {
-                    const langCode: string = option.getProperty("language")?.at(0).toUpperCase() || DEFAULT_LANGUAGE;
-                    const audioLabel = option.getLabelFromSelfOrSource().getValue();
-
-                    const clipId = setup.audio.narrationId = Document.generateId();
-                    const clip = {
-                        id: clipId,
-                        name: audioLabel ?? "Narration Audio",
-                        uris: {},
-                        captionUris: {},
-                        durations: {}
-                    };
-                    setup.audio.addAudioClip(clip);
-                    const uri: string = option.getProperty("id");
-                    clip.uris[langCode] = uri;
-                    setup.audio.updateAudioClip(clipId);
-                });
-
-                if(narrativeCaption) {
-                    narrativeCaption.getBody().forEach(option => {
+                iiifAudio.forEach((audio) => {
+                    const audioBody = audio.getBody();
+                    audioBody.forEach(option => {
                         const langCode: string = option.getProperty("language")?.at(0).toUpperCase() || DEFAULT_LANGUAGE;
+                        const audioLabel = option.getLabelFromSelfOrSource().getValue();
 
-                        if(option.isSoundCaption()) {
-                            const clip = setup.audio.getAudioClip(setup.audio.narrationId);
+                        const clipId = Document.generateId();
+                        const clip = {
+                            id: clipId,
+                            name: audioLabel ?? "Audio Element",
+                            uris: {},
+                            captionUris: {},
+                            durations: {}
+                        };
+                        setup.audio.addAudioClip(clip);
+                        const uri: string = option.getProperty("id");
+                        clip.uris[langCode] = uri;
+                        setup.audio.updateAudioClip(clipId);
 
-                            if(clip) {
-                                clip.captionUris[langCode] = option.getProperty("id");
-                            }
-                            else {
-                                console.warn("Caption file not loaded - no corresponding audio clip.");
-                            }
-                        }
+                        nodeMap[audio.id] = clipId;
+
+                        // TODO load caption
                     });
-                }
+
+                    // TODO: Handle narration audio use case
+                    /*audioBody.forEach(option => {
+                        const langCode: string = option.getProperty("language")?.at(0).toUpperCase() || DEFAULT_LANGUAGE;
+                        const audioLabel = option.getLabelFromSelfOrSource().getValue();
+
+                        const clipId = setup.audio.narrationId = Document.generateId();
+                        const clip = {
+                            id: clipId,
+                            name: audioLabel ?? "Narration Audio",
+                            uris: {},
+                            captionUris: {},
+                            durations: {}
+                        };
+                        setup.audio.addAudioClip(clip);
+                        const uri: string = option.getProperty("id");
+                        clip.uris[langCode] = uri;
+                        setup.audio.updateAudioClip(clipId);
+                    });
+
+                    if(narrativeCaption) {
+                        narrativeCaption.getBody().forEach(option => {
+                            const langCode: string = option.getProperty("language")?.at(0).toUpperCase() || DEFAULT_LANGUAGE;
+
+                            if(option.isSoundCaption()) {
+                                const clip = setup.audio.getAudioClip(setup.audio.narrationId);
+
+                                if(clip) {
+                                    clip.captionUris[langCode] = option.getProperty("id");
+                                }
+                                else {
+                                    console.warn("Caption file not loaded - no corresponding audio clip.");
+                                }
+                            }
+                        });
+                    }*/
+                });
             }
 
             // handle comments
@@ -666,6 +699,10 @@ console.log(annos);
                                     newAction.style = EActionPlayStyle[EActionPlayStyle.Single] as TActionPlayStyle;
                                     newAction.speed = speed;
                                     newAction.clamp = true;
+                                }
+                                else if(actionTargetType === "sound" || actionTargetType === "audio") {
+                                    newAction.type = EActionType[EActionType.PlayAudio] as TActionType;
+                                    newAction.audioId = nodeMap[actionTarget.id];
                                 }
                                 break;
                             default:
