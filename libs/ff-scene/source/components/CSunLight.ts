@@ -25,6 +25,16 @@ const createDayjs = ((dayjs as unknown as { default?: TDayjsFactory }).default |
 dayjs.extend(utcPlugin);
 dayjs.extend(timezonePlugin);
 
+// dayjs.tz.guess() builds an Intl.DateTimeFormat. The page's first one costs ~13 ms in Chromium
+// (later ones ~0.1 ms). As a schema preset it ran when the class was defined, i.e. while the
+// bundle evaluates, in every scene, sun light or not. Make the preset a getter instead.
+const timezoneIns = types.String("Light.TimeZone", { preset: "" }); // props given, so the schema is a copy
+Object.defineProperty(timezoneIns.schema, "preset", {
+    get: () => createDayjs.tz.guess(),
+    enumerable: true,
+    configurable: true,
+});
+
 export default class CSunLight extends CLight {
     static readonly typeName: string = "CSunLight";
 
@@ -40,9 +50,7 @@ export default class CSunLight extends CLight {
         datetime: types.DateTime("Light.DateTime", {
             preset: createDayjs()
         }),
-        timezone: types.String("Light.TimeZone", {
-            preset: createDayjs.tz.guess()
-        }),
+        timezone: timezoneIns,
         latitude: types.Number("Light.Latitude", { preset: 52.3676, min: -90, max: 90, step: 0.01 }),
         longitude: types.Number("Light.Longitude", { preset: 4.9041, min: -180, max: 180, step: 0.01 }),
         intensityFactor: types.Number("Light.IntensityFactor", { preset: 5, min: 0 }),
