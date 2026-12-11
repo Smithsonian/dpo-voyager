@@ -303,19 +303,18 @@ export default class CVActionsTask extends CVTask
 
         if (previous) {
             previous.setup.actions.outs.fired.off("value", this.updateUI, this);
-            previous.setup.audio.outs.updated.off("value", this.synchAudioOptions, this);
             previous.setup.snapshots.outs.update.off("value", this.synchStateOptions, this);
             this.actionManager = null;
         }
         if (next) {
             this.actionManager = next.setup.actions;
             next.setup.snapshots.outs.update.on("value", this.synchStateOptions, this);
-            next.setup.audio.outs.updated.on("value", this.synchAudioOptions, this);
             next.setup.actions.outs.fired.on("value", this.updateUI, this);
 
             this.synchTourOptions();
             this.synchActionOptions();
             this.synchStateOptions();
+            this.synchAudioOptions();
         }
     }
 
@@ -324,7 +323,7 @@ export default class CVActionsTask extends CVTask
     }
 
     // Update audio options
-    protected synchAudioOptions() {
+    protected synchAudioOptions() {console.log("SYNCHING AUDIO");
         const audioManager = this.activeDocument.setup.audio;
         const options = ["None"];
         options.push(...audioManager.getAudioList().map(clip => clip.name));
