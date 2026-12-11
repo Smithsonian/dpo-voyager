@@ -32,7 +32,7 @@ import CVStoryApplication from "client/components/CVStoryApplication";
 import unitScaleFactor from "client/utils/unitScaleFactor";
 import { DEFAULT_SYSTEM_ASSET_PATH } from "client/components/CVAssetReader";
 import CVMeta from "client/components/CVMeta";
-import { EActionTrigger, IAction, TActionTrigger } from "client/schema/meta";
+import { EActionTrigger, EActionType, IAction, TActionTrigger, TActionType } from "client/schema/meta";
 import { Dictionary } from "@ff/core/types";
 import CVModel2 from "client/components/CVModel2";
 import CVSetup from "client/components/CVSetup";
@@ -163,60 +163,7 @@ export default class IIIFManifestWriter {
         // add narration audio
         const audio = setup.audio;
         if(audio.narrationId.length) {
-            const clip = audio.getAudioClip(audio.narrationId);
-
-            if(clip !== undefined) {
-                const audioChoice = { "type": "Choice", "items": [] };
-                const capChoice = { "type": "Choice", "items": [] };
-
-                setup.language.sceneLanguages.forEach(language => {
-                    const id = clip.uris[ELanguageType[language.id]];
-                    const capId = clip.captionUris[ELanguageType[language.id]];
-
-                    if(id) {
-                        const audioBody = {
-                            "id": id,
-                            "type": "Sound",
-                            "label": {"en": [clip.name]},
-                            "language": ELanguageType[language.id].toLowerCase(),
-                            "format": "audio/mp3",
-                            "duration": clip.durations[ELanguageType[language.id]]
-                        }
-                        audioChoice["items"].push(audioBody);
-                    }
-
-                    if(capId) {
-                        const capBody = {
-                            "id": capId,
-                            "type": "Text",
-                            "language": ELanguageType[language.id].toLowerCase(),
-                            "format": "text/vtt",
-                            "duration": clip.durations[ELanguageType[language.id]]
-                        }
-                        capChoice["items"].push(capBody);
-                    }
-                });
-
-                const audioAnnotation = {
-                    id: "https://example.org/iiif/3d/anno"+ (++counts.anno),
-                    type: "Annotation",
-                    motivation: ["painting"],
-                    body: audioChoice,
-                    target: iiifScene.id,                          
-                };
-                annotationPage["items"].push(audioAnnotation);
-                
-                if(capChoice["items"].length > 0) {
-                    const capAnnotation = {
-                        id: "https://example.org/iiif/3d/anno"+ (++counts.anno),
-                        type: "Annotation",
-                        motivation: ["supplementing"],
-                        body: capChoice,
-                        target: iiifScene.id,                          
-                    };
-                    commentPage["items"].push(capAnnotation);
-                }
-            }
+            this.addAudioAnnotation(audio.narrationId, iiifScene.id, annotationPage, commentPage, counts, nodeMap);
         }
 
         //-- process actions --//
@@ -256,6 +203,8 @@ export default class IIIFManifestWriter {
                 const dependentActions = actions.filter(elem => elem.trigger === EActionTrigger[EActionTrigger.OnActionEnd] as TActionTrigger ||
                     elem.trigger === EActionTrigger[EActionTrigger.OnActionBegin] as TActionTrigger
                 );
+                dependentActions.filter(elem => elem.type === (EActionType[EActionType.PlayAudio] as TActionType)).forEach(
+                    action => this.addAudioAnnotation(action.audioId, iiifScene.id, annotationPage, commentPage, counts, nodeMap));
                 this.addDependentActions(dependentActions, action, nodeMap, item);
             }
         });
@@ -705,6 +654,8 @@ export default class IIIFManifestWriter {
                     }
                 });
                 return returnVal;
+            case "PlayAudio":
+                return nodeMap[action.audioId];
         }
     }
 
@@ -768,6 +719,73 @@ export default class IIIFManifestWriter {
 
             activatingAnnotation.body.items.push(iiifAction);
             this.addDependentActions(actionList, nextAction, nodeMap, activatingAnnotation);
+        }
+    }
+
+
+    protected addAudioAnnotation(audioId: string, sceneId: string, annotationPage, commentPage, counts, nodeMap: Dictionary<string>) : string {
+        if(Object.keys(nodeMap).includes(audioId)) {
+            return nodeMap[audioId];
+        }
+
+        const setup = this.application.system.getComponent(CVSetup);
+        const clip = setup.audio.getAudioClip(audioId);
+
+        if(clip !== undefined) {
+            const audioChoice = { "type": "Choice", "items": [] };
+            const capChoice = { "type": "Choice", "items": [] };
+
+            setup.language.sceneLanguages.forEach(language => {
+                const id = clip.uris[ELanguageType[language.id]];
+                const capId = clip.captionUris[ELanguageType[language.id]];
+
+                if(id) {
+                    const audioBody = {
+                        "id": id,
+                        "type": "Sound",
+                        "label": {"en": [clip.name]},
+                        "language": ELanguageType[language.id].toLowerCase(),
+                        "format": "audio/mp3",
+                        "duration": clip.durations[ELanguageType[language.id]]
+                    }
+                    audioChoice["items"].push(audioBody);
+                }
+
+                if(capId) {
+                    const capBody = {
+                        "id": capId,
+                        "type": "Text",
+                        "language": ELanguageType[language.id].toLowerCase(),
+                        "format": "text/vtt",
+                        "duration": clip.durations[ELanguageType[language.id]]
+                    }
+                    capChoice["items"].push(capBody);
+                }
+            });
+
+            const audioAnnotation = {
+                id: "https://example.org/iiif/3d/anno"+ (++counts.anno),
+                type: "Annotation",
+                motivation: ["painting"],
+                body: audioChoice,
+                target: sceneId,                          
+            };
+            annotationPage["items"].push(audioAnnotation);
+
+            nodeMap[audioId] = audioAnnotation.id;
+            
+            if(capChoice["items"].length > 0) {
+                const capAnnotation = {
+                    id: "https://example.org/iiif/3d/anno"+ (++counts.anno),
+                    type: "Annotation",
+                    motivation: ["supplementing"],
+                    body: capChoice,
+                    target: sceneId,                          
+                };
+                commentPage["items"].push(capAnnotation);
+            }
+
+            return audioAnnotation.id;
         }
     }
 }

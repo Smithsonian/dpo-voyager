@@ -336,7 +336,7 @@ console.log(annos);
                 const audioBody = iiifAudio[0].getBody();
                 audioBody.forEach(option => {
                     const langCode: string = option.getProperty("language")?.at(0).toUpperCase() || DEFAULT_LANGUAGE;
-                    const audioLabel = audioBody.getLabelFromSelfOrSource().getValue();
+                    const audioLabel = option.getLabelFromSelfOrSource().getValue();
 
                     const clipId = setup.audio.narrationId = Document.generateId();
                     const clip = {
