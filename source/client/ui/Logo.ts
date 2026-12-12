@@ -15,7 +15,7 @@
  * limitations under the License.
  */
 
-import CustomElement, { customElement, html, property } from "@ff/ui/CustomElement";
+import CustomElement, { customElement, html, property, TemplateResult } from "@ff/ui/CustomElement";
 
 ////////////////////////////////////////////////////////////////////////////////
 
@@ -34,14 +34,29 @@ export default class Logo extends CustomElement
         this.classList.add("sv-logo");
     }
 
+    /** Logo files that failed to load, replaced by Voyager's own logo. */
+    protected failed = new Set<string>();
+
+    /**
+     * An image rather than an <object>, which loads and lays out a document of its own:
+     * an image is decoded once, and shows as soon as its file is in.
+     */
+    protected image(file: string, fallback: TemplateResult, style = "")
+    {
+        if (this.failed.has(file)) {
+            return fallback;
+        }
+        const onError = () => {
+            this.failed.add(file);
+            this.requestUpdate();
+        };
+        return html`<img style=${style} src="${this.assetPath}images/${file}" alt="Logo" @error=${onError}>`;
+    }
+
     protected render()
     {
-        const logoSm = html`<div class="sv-logo-sm"><object tabIndex="-1" data="${this.assetPath}images/logo-sm.svg" type="image/svg+xml" alt="Logo"></div>
-            ${Logo.defaultSmall}
-        </object></div>`;
-        const logoFull = html`<div class="sv-logo-full"><object tabIndex="-1" style="height: 100%; width:100%" data="${this.assetPath}images/logo-full.svg" type="image/svg+xml" alt="Logo">
-            ${Logo.defaultFull}
-        </object></div>`;
+        const logoSm = html`<div class="sv-logo-sm">${this.image("logo-sm.svg", Logo.defaultSmall)}</div>`;
+        const logoFull = html`<div class="sv-logo-full">${this.image("logo-full.svg", Logo.defaultFull, "height: 100%; width:100%")}</div>`;
 
         return html`<div class="sv-short">${logoSm}</div><div class="sv-full">${logoFull}</div>`;
     }
