@@ -68,10 +68,6 @@ export default class ChromeView extends DocumentView
     {
         super.connected();
         this.toolProvider.ins.visible.on("value", this.onUpdate, this);
-        this.activeDocument.setup.language.outs.activeLanguage.on("value", this.onUpdate, this);
-        this.activeDocument.setup.audio.outs.isPlaying.on("value", this.onUpdate, this);
-        this.activeDocument.setup.audio.outs.globalPlaying.on("value", this.onUpdate, this);
-        this.activeDocument.setup.audio.ins.captionsEnabled.on("value", this.onUpdate, this);
         this.titleElement = this.createElement("div", null);
         this.titleElement.classList.add("ff-ellipsis");
         this.assetPath = this.assetReader.getSystemAssetUrl("");
@@ -81,10 +77,6 @@ export default class ChromeView extends DocumentView
     protected disconnected()
     {
         this.removeEventListener("keydown", this.onKeyDown);
-        this.activeDocument.setup.audio.ins.captionsEnabled.off("value", this.onUpdate, this);
-        this.activeDocument.setup.audio.outs.globalPlaying.off("value", this.onUpdate, this);
-        this.activeDocument.setup.audio.outs.isPlaying.off("value", this.onUpdate, this);
-        this.activeDocument.setup.language.outs.activeLanguage.off("value", this.onUpdate, this);
         this.toolProvider.ins.visible.off("value", this.onUpdate, this);
         super.disconnected();
     }
@@ -99,6 +91,17 @@ export default class ChromeView extends DocumentView
         }
 
         const setup = document.setup;
+
+        // Nothing until the document shows in its own language: CVLanguageManager switches once
+        // that language's strings are in, and the title and introduction would show in the
+        // default language first. Only the first time: switching languages later hides nothing.
+        const language = setup.language;
+        if (!this.languageSettled) {
+            if (language.ins.activeLanguage.value !== language.outs.activeLanguage.value) {
+                return html``;
+            }
+            this.languageSettled = true;
+        }
 
         const interfaceVisible = setup.interface.ins.visible.value;
         const logoVisible = setup.interface.ins.logo.value && setup.interface.isShowing(EUIElements.logo);
@@ -156,7 +159,8 @@ export default class ChromeView extends DocumentView
             }
         }
         else {
-            title = document.outs.title.value || "Missing Title" || document.name;
+            // Nothing until the title is known: "Missing Title" would flash in the meantime.
+            title = document.outs.title.value || "";
         }
 
         titleElement.innerHTML = title;
@@ -241,14 +245,23 @@ export default class ChromeView extends DocumentView
         toolIns.closed.set();
     }
 
+    /** Whether the active document has shown in its own language yet. See render(). */
+    protected languageSettled = false;
+
     protected onActiveDocument(previous: CVDocument, next: CVDocument)
     {
+        this.languageSettled = false;
         if (previous) {
             this.documentProps.off();
         }
         if (next) {
             const setup = next.setup;
+            // here rather than in connected(), to follow the document when another replaces it
             this.documentProps.on(
+                setup.language.outs.activeLanguage,
+                setup.audio.outs.isPlaying,
+                setup.audio.outs.globalPlaying,
+                setup.audio.ins.captionsEnabled,
                 next.outs.title,
                 next.outs.assetPath,
                 setup.interface.ins.visible,

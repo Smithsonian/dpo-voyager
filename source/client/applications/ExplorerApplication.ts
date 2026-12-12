@@ -136,9 +136,17 @@ Version: ${ENV_VERSION}
         return this.system.getMainComponent(CVAnalytics);
     }
 
+    /**
+     * Embedded in Voyager Story, which creates the document and edits it in place: loading a
+     * document amends it. Otherwise each document is built from its data, then replaces the
+     * previous one (see CVDocumentProvider.replaceDocument).
+     */
+    protected readonly embedded: boolean;
+
     constructor(parent: HTMLElement, props?: IExplorerApplicationProps, embedded?: boolean)
     {
         this.props = props || {};
+        this.embedded = !!embedded;
         console.log(ExplorerApplication.splashMessage);
 
         // register components
@@ -162,8 +170,8 @@ Version: ${ENV_VERSION}
         }
 
         if (!embedded) {
-            // initialize default document
-            this.documentProvider.createDocument(documentTemplate as any);
+            // No document until the one in the props is open: nothing shows a placeholder's
+            // title, interface or scene in the meantime.
             this.evaluateProps();
         }
 
@@ -216,11 +224,14 @@ Version: ${ENV_VERSION}
         // TODO: More complete clean up that doesn't interfere with component disconnect
         this.assetReader.dispose();
 
-        this.documentProvider.activeComponent.setup.floor.dispose();
-        this.documentProvider.activeComponent.setup.tape.dispose();
-        this.documentProvider.activeComponent.setup.grid.dispose();
-        
-        this.documentProvider.activeComponent.clearNodeTree();
+        const document = this.documentProvider.activeComponent;
+        if (document) {
+            document.setup.floor.dispose();
+            document.setup.tape.dispose();
+            document.setup.grid.dispose();
+
+            document.clearNodeTree();
+        }
         this.system.getMainComponent(CRenderer).views.forEach(view => view.dispose());
     }
 
@@ -236,8 +247,16 @@ Version: ${ENV_VERSION}
 
         return this.assetReader.getJSON(documentPath)
             .then(data => {
-                merge = merge === undefined ? !data.lights && !data.cameras : merge;
-                return this.documentProvider.amendDocument(data, documentPath, merge);
+                const provider = this.documentProvider;
+                // asked to merge into the current document: amend it
+                if (this.embedded || (merge === true && provider.activeComponent)) {
+                    merge = merge === undefined ? !data.lights && !data.cameras : merge;
+                    return provider.amendDocument(data, documentPath, merge);
+                }
+                const document = provider.replaceDocument(data, documentPath, documentTemplate as any,
+                    !data.lights && !data.cameras);
+                this.applyDocumentProps();
+                return document;
             })
             .then(document => {
                 if (isFinite(dq)) {
@@ -248,17 +267,35 @@ Version: ${ENV_VERSION}
             })
             .finally(() => {
                 // Make sure load-dependent properties initialized
-                const setup = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup;
-                setup.environment.ins.initialize.set();
+                this.documentProvider.activeComponent?.setup.environment.ins.initialize.set();
             });
     }
 
     reloadDocument()
     {
-        const oldDocument = this.documentProvider.activeComponent;
-        this.documentProvider.createDocument(documentTemplate as any);
-        this.evaluateProps();
-        oldDocument?.dispose();
+        if (this.embedded) {
+            const oldDocument = this.documentProvider.activeComponent;
+            this.documentProvider.createDocument(documentTemplate as any);
+            this.evaluateProps();
+            oldDocument?.dispose();
+        }
+        else {
+            // the current document stays until the new one replaces it
+            this.evaluateProps();
+        }
+    }
+
+    /**
+     * Replaces the document with the template's empty scene, before adding a model or geometry
+     * to it, or when there's nothing to load. Story's document is left alone.
+     */
+    protected openTemplate()
+    {
+        if (!this.embedded) {
+            const template = documentTemplate as any;
+            this.documentProvider.replaceDocument(template, undefined, template, false);
+            this.applyDocumentProps();
+        }
     }
 
     loadModel(modelPath: string, quality: string)
@@ -277,6 +314,8 @@ Version: ${ENV_VERSION}
     {
         const props = {...this.props};
         const manager = this.assetManager;
+        this.uiElements = null;
+        this.language = null;
         const qs = new URL(window.location.href).searchParams;
         props.root = props.root || qs.get("root") || qs.get("r");
         props.dracoRoot = props.dracoRoot || qs.get("dracoRoot") || qs.get("dr");
@@ -316,9 +355,12 @@ Version: ${ENV_VERSION}
             });
 
             if(hasValidParam) {
-                this.documentProvider.activeComponent.setup.interface.ins.visibleElements.setValue(elementValues);
+                this.uiElements = elementValues;
             }
         }
+        this.language = props.lang || null;
+        // Story's document is already there; the explorer's gets them once open
+        this.applyDocumentProps();
 
         if(props.dracoRoot) {
             // Set custom Draco path
@@ -330,16 +372,18 @@ Version: ${ENV_VERSION}
             this.assetReader.setSystemAssetPath(props.resourceRoot);
         }
 
-        if(props.lang) {
-            this.setLanguage(props.lang);
-        }
+        // Without a document of its own, the explorer shows the template's empty scene
+        const fallBack = () => this.documentProvider.activeComponent || this.openTemplate();
 
         if (props.document) {
             // first loading priority: document
             props.document = manager.getAssetName(props.document);
             this.loadDocument(props.document, undefined, props.quality)
             .then(() => this.postLoadHandler(props))
-            .catch(error => Notification.show(`Failed to load document: ${error.message}`, "error"));
+            .catch(error => {
+                fallBack();
+                Notification.show(`Failed to load document: ${error.message}`, "error");
+            });
         }
         else if (props.model) {
             // second loading priority: model
@@ -347,10 +391,14 @@ Version: ${ENV_VERSION}
 
             this.assetReader.getText(props.model)       // make sure we have a valid model path
             .then(() => {
+                this.openTemplate();
                 this.loadModel(props.model, props.quality);
                 this.postLoadHandler(props);
             })
-            .catch(error => Notification.show(`Bad Model Path: ${error.message}`, "error"));
+            .catch(error => {
+                fallBack();
+                Notification.show(`Bad Model Path: ${error.message}`, "error");
+            });
         }
         else if (props.geometry) {
             // third loading priority: geometry (plus optional color texture)
@@ -361,21 +409,53 @@ Version: ${ENV_VERSION}
 
             this.assetReader.getText(props.geometry)    // make sure we have a valid geometry path   
             .then(() => {
+                this.openTemplate();
                 this.loadGeometry(props.geometry, props.texture, props.occlusion, props.normals, props.quality);
                 this.postLoadHandler(props);
             })
-            .catch(error => Notification.show(`Bad Geometry Path: ${error.message}`, "error"));
+            .catch(error => {
+                fallBack();
+                Notification.show(`Bad Geometry Path: ${error.message}`, "error");
+            });
         }
         else if (props.root) {
             // if nothing else specified, try to read "scene.svx.json" from the current folder
             this.loadDocument("scene.svx.json", undefined)
             .then(() => this.postLoadHandler(props))
-            .catch(() => {});
+            .catch(() => fallBack());
+        }
+        else {
+            fallBack();
+        }
+    }
+
+    /** The interface elements given in the props (uiMode), if any. */
+    protected uiElements: number = null;
+    /** The language given in the props, if any. */
+    protected language: string = null;
+
+    /**
+     * Applies the props that set up the document itself: which interface elements show, and in
+     * which language. Done as soon as the document is open, before anything is drawn, so the
+     * page doesn't first show it in its own default language.
+     */
+    protected applyDocumentProps()
+    {
+        const document = this.documentProvider.activeComponent;
+        if (!document) {
+            return;
+        }
+        if (this.uiElements !== null) {
+            document.setup.interface.ins.visibleElements.setValue(this.uiElements);
+        }
+        if (this.language) {
+            this.setLanguage(this.language);
         }
     }
 
     protected postLoadHandler(props: IExplorerApplicationProps) {
         const setup = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup;
+        this.applyDocumentProps();
         this.assetManager.ins.baseUrlValid.setValue(true);
         if(props.bgColor) {
             const colors = props.bgColor.split(" ");

@@ -245,6 +245,13 @@ $pad: $canvas-border-width + $main-menu-button-size + 8px;
 .sv-scene-view {
   @include common.fullsize;
   overflow: hidden;
+  // Until a document draws its own background over it: the template's (default.svx.json),
+  // the shader's radial gradient in CSS (see ff-three Background), so it doesn't flash black.
+  background: radial-gradient(ellipse farthest-corner, #2e3a45, #070c11);
+
+  &.sv-no-document canvas {
+    visibility: hidden;
+  }
 
   &.sv-blur {
     filter: brightness(60%) blur(5px);

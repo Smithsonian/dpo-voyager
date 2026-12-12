@@ -17,6 +17,9 @@
 
 import CVARManager from "client/components/CVARManager";
 import CVViewer from "client/components/CVViewer";
+// types only: importing the module here would close an import cycle
+import type CVDocumentProvider from "client/components/CVDocumentProvider";
+import type { IActiveDocumentEvent } from "client/components/CVDocumentProvider";
 
 import CustomElement, { customElement, html } from "@ff/ui/CustomElement";
 
@@ -95,9 +98,14 @@ export default class MainView extends CustomElement
     protected get arManager() {
         return this.application.system.getMainComponent(CVARManager);
     }
-    protected get viewer() {
-        return this.application.system.getComponent(CVViewer);
+    protected get documentProvider() {
+        return this.application.system.getMainComponent<CVDocumentProvider>("CVDocumentProvider");
     }
+    /** The active document's viewer, which fires its events on this element. */
+    protected get viewer(): CVViewer {
+        return this.documentProvider.activeComponent?.setup.viewer ?? null;
+    }
+    private _attachedViewer: CVViewer = null;
 
     protected firstConnected()
     {
@@ -153,17 +161,38 @@ export default class MainView extends CustomElement
 
     protected connected()
     {
-        this.viewer.rootElement = this;
+        // follows the active document: there may be none yet, and a reload replaces it
+        this.documentProvider.off<IActiveDocumentEvent>("active-component", this.attachViewer, this);
+        this.documentProvider.on<IActiveDocumentEvent>("active-component", this.attachViewer, this);
+        this.attachViewer();
         this.arManager.shadowRoot = this.shadowRoot;
     }
 
     protected disconnected()
     {
         super.disconnected();
-        this.viewer.rootElement = null;
+        this.documentProvider.off<IActiveDocumentEvent>("active-component", this.attachViewer, this);
+        this.detachViewer();
         if(!window["VoyagerStory"]) {
             this.application.dispose();
             this.application = null;
+        }
+    }
+
+    protected attachViewer()
+    {
+        this.detachViewer();
+        this._attachedViewer = this.viewer;
+        if (this._attachedViewer) {
+            this._attachedViewer.rootElement = this;
+        }
+    }
+
+    protected detachViewer()
+    {
+        if (this._attachedViewer) {
+            this._attachedViewer.rootElement = null;
+            this._attachedViewer = null;
         }
     }
 

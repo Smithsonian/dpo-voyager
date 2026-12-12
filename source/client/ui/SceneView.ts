@@ -269,14 +269,26 @@ export default class SceneView extends SystemView
     protected onDocumentActivate()
     {
         const activeDoc = this.system.getMainComponent(CVDocumentProvider).activeComponent;
+        // With no scene to draw, the canvas stays black: show the background behind it instead.
+        // The engine draws in an animation frame, so it shows again along with the document.
+        this.classList.toggle("sv-no-document", !activeDoc);
+        if (!activeDoc) {
+            return; // none yet
+        }
         activeDoc.setup.navigation.ins.pointerEnabled.on("value", this.enablePointerEvents, this);
         activeDoc.setup.navigation.ins.keyNavActive.on("value", this.onKeyboardNavigation, this);
         activeDoc.setup.tape.ins.enabled.on("value", this.onMeasure, this);
         activeDoc.ins.active.on("value", () => this.onDocumentDeactivate(activeDoc), this);
+        // the document may have been opened before it became active, its values already set
+        this.enablePointerEvents();
+        this.onMeasure();
     }
 
     protected onDocumentDeactivate(doc: CVDocument)
     {
+        if (!doc) {
+            return;
+        }
         doc.setup.navigation.ins.pointerEnabled.off("value", this.enablePointerEvents, this);
         doc.setup.navigation.ins.keyNavActive.off("value", this.onKeyboardNavigation, this);
         doc.setup.tape.ins.enabled.off("value", this.onMeasure, this);

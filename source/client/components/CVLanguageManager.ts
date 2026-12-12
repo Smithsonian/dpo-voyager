@@ -119,10 +119,13 @@ export default class CVLanguageManager extends Component
             this.addLanguage(newLanguage);
             this.assetReader.getSystemJSON("language/string.resources." + ELanguageType[this.ins.activeLanguage.value].toLowerCase() + ".json").then( json => {
                 this._activeSeneLanguageTranslations = json;
-                this.updateLanguage(newLanguage);
-                
                 //this.analytics.sendProperty("Menu.Language", outs.language.value);
-            });          
+            }, error => {
+                // the interface strings stay in the previous language
+                console.error(error);
+            })
+            // switch even without the strings: the document's own text is in this language
+            .then(() => this.updateLanguage(newLanguage));
         }
 
         if (ins.uiLanguage.changed) {
