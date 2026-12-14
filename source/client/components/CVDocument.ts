@@ -71,8 +71,6 @@ export default class CVDocument extends CRenderGraph
 
     protected static readonly outs = {
         assetPath: types.AssetPath("Asset.Path", { preset: "scene.svx.json" }),
-        title: types.String("Document.Title"),
-        intro: types.String("Document.Intro", ""),
     };
 
     ins = this.addInputs<CRenderGraph, typeof CVDocument.ins>(CVDocument.ins);
@@ -153,8 +151,6 @@ export default class CVDocument extends CRenderGraph
 
         if(ins.title.changed && this.titles) {
             const language = this.setup.language;
-            ins.title.setValue(ins.title.value, true);
-            outs.title.setValue(ins.title.value);
 
             if(ins.title.value) {
                 this.titles[ELanguageType[language.outs.activeLanguage.value]] = ins.title.value;     
@@ -164,7 +160,6 @@ export default class CVDocument extends CRenderGraph
 
         if(ins.intro.changed && this.intros) {
             const language = this.setup.language;
-            outs.intro.setValue(ins.intro.value);
 
             this.intros[ELanguageType[language.outs.activeLanguage.value]] = ins.intro.value;     
             this.updateMeta();
@@ -323,10 +318,11 @@ export default class CVDocument extends CRenderGraph
                     meta.collection.dictionary["titles"] = this.titles;
                 }
 
+                // as loaded, not edited: nothing to save back
                 const title = this.titles[ELanguageType[language.outs.activeLanguage.value]];
-                propTitle.setValue(title);
+                propTitle.setValue(title, true);
                 const intro = this.intros[ELanguageType[language.outs.activeLanguage.value]] || "";
-                propIntro.setValue(intro);
+                propIntro.setValue(intro, true);
                 this.analytics.setTitle(title);
                 this._meta = meta;
             });
@@ -336,10 +332,11 @@ export default class CVDocument extends CRenderGraph
     protected onLanguageUpdate() {
         const language = this.setup.language;
 
+        // as switched, not edited: nothing to save back
         const newTitle = this.titles[ELanguageType[language.outs.activeLanguage.value]];
-        this.ins.title.setValue(newTitle);
+        this.ins.title.setValue(newTitle, true);
         const newIntro = this.intros[ELanguageType[language.outs.activeLanguage.value]] || "";
-        this.ins.intro.setValue(newIntro);
+        this.ins.intro.setValue(newIntro, true);
     }
 
     protected updateMeta() {
