@@ -143,6 +143,10 @@
   height: 40px;
   user-select: none;
 
+  img {
+    display: block;
+  }
+
   .sv-short {
     flex-grow: 1;
     width: 0;
