@@ -130,7 +130,7 @@ export default class ChromeView extends DocumentView
 
         const showTourEndMsg = this.activeDocument.setup.tours.outs.ending.value;
 
-        const introText = this.activeDocument.outs.intro.value;
+        const introText = this.activeDocument.ins.intro.value;
         if(introText) { // TODO: Stop intro pop-up from spawning when setting property in Story
             if(this.needsSplash && introText.length > 0) {
                 showSplashScreen(this, this.activeDocument.setup.language, introText).then(() => {
@@ -155,7 +155,7 @@ export default class ChromeView extends DocumentView
             }
         }
         else {
-            title = document.outs.title.value || "Missing Title" || document.name;
+            title = document.ins.title.value || "Missing Title" || document.name;
         }
 
         titleElement.innerHTML = title;
@@ -248,7 +248,7 @@ export default class ChromeView extends DocumentView
         if (next) {
             const setup = next.setup;
             this.documentProps.on(
-                next.outs.title,
+                next.ins.title,
                 next.outs.assetPath,
                 setup.interface.ins.visible,
                 setup.interface.ins.logo,

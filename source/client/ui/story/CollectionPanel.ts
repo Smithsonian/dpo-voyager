@@ -110,12 +110,12 @@ export default class CollectionPanel extends DocumentView
     {
         if (previous) {
             previous.setup.language.outs.activeLanguage.off("value", this.onUpdate, this);
-            previous.outs.title.off("value", this.onUpdate, this);
-            previous.outs.intro.off("value", this.onUpdate, this);
+            previous.ins.title.off("value", this.onUpdate, this);
+            previous.ins.intro.off("value", this.onUpdate, this);
         }
         if (next) {
-            next.outs.title.on("value", this.onUpdate, this);
-            next.outs.intro.on("value", this.onUpdate, this);
+            next.ins.title.on("value", this.onUpdate, this);
+            next.ins.intro.on("value", this.onUpdate, this);
             next.setup.language.outs.activeLanguage.on("value", this.onUpdate, this);
         }
     }
