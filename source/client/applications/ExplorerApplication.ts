@@ -484,18 +484,32 @@ Version: ${ENV_VERSION}
         setup.ins.saveState.set();
     }
 
+    /**
+     * The active document, for the API functions. The explorer has no document until the first
+     * one is open: calling the API before then is an error, rather than acting on nothing.
+     */
+    protected requireDocument(): CVDocument
+    {
+        const document = this.documentProvider.activeComponent;
+        if (!document) {
+            throw new Error("Voyager Explorer: no document is open yet. "
+                + "Use the API once one is, e.g. on the element's \"model-load\" or \"scene-load\" event.");
+        }
+        return document;
+    }
+
     ////////////////////////////////////////////
     //** API functions for external control **//
     ////////////////////////////////////////////
     toggleAnnotations()
     {
-        const viewerIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.viewer.ins;
+        const viewerIns = this.requireDocument().setup.viewer.ins;
         this.setAnnotationsEnabled(!viewerIns.annotationsVisible.value);
     }
 
     setAnnotationsEnabled(visible: boolean)
     {
-        const viewerIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.viewer.ins;
+        const viewerIns = this.requireDocument().setup.viewer.ins;
         const toolIns = this.system.getMainComponent(CVToolProvider).ins;
 
         if (visible && toolIns.visible.value) {
@@ -508,13 +522,13 @@ Version: ${ENV_VERSION}
 
     toggleReader()
     {
-        const readerIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.reader.ins;
+        const readerIns = this.requireDocument().setup.reader.ins;
         this.setReaderEnabled(!readerIns.enabled.value);
     }
 
     setReaderEnabled(enabled: boolean)
     {
-        const reader = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.reader;
+        const reader = this.requireDocument().setup.reader;
         const readerIns = reader.ins;
 
         readerIns.enabled.setValue(enabled);
@@ -529,13 +543,13 @@ Version: ${ENV_VERSION}
 
     toggleTours()
     {
-        const tourIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tours.ins;
+        const tourIns = this.requireDocument().setup.tours.ins;
         this.setToursEnabled(!tourIns.enabled.value);
     }
 
     setToursEnabled(enabled: boolean)
     {
-        const tours = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tours;
+        const tours = this.requireDocument().setup.tours;
 
         if (tours.setEnabled(enabled)) {
             this.analytics.sendProperty("Tours_Enabled", enabled);
@@ -551,7 +565,7 @@ Version: ${ENV_VERSION}
     setToolsEnabled(visible: boolean)
     {
         const toolIns = this.system.getMainComponent(CVToolProvider).ins;
-        const viewerIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.viewer.ins;
+        const viewerIns = this.requireDocument().setup.viewer.ins;
 
         if (visible && viewerIns.annotationsVisible.value) {
             viewerIns.annotationsVisible.setValue(false);
@@ -563,13 +577,13 @@ Version: ${ENV_VERSION}
 
     toggleMeasurement()
     {
-        const tapeIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tape.ins;
+        const tapeIns = this.requireDocument().setup.tape.ins;
         this.setMeasurementEnabled(!tapeIns.visible.value);
     }
 
     setMeasurementEnabled(visible: boolean)
     {
-        const tapeIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tape.ins;
+        const tapeIns = this.requireDocument().setup.tape.ins;
         tapeIns.visible.setValue(visible);
     }
     
@@ -583,13 +597,14 @@ Version: ${ENV_VERSION}
     // Returns an array of objects with the article data for the current scene
     getArticles()
     {
-        const reader = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.reader;
+        const reader = this.requireDocument().setup.reader;
         return reader.articles.map(entry => entry.article.data);
     }
 
     // Returns an array of objects with the annotation data for the current scene
     getAnnotations()
     {
+        this.requireDocument();
         const scene = this.system.getComponent(CVScene);
         const views = scene.getGraphComponents(CVAnnotationView);
         let annotations = [];
@@ -603,7 +618,7 @@ Version: ${ENV_VERSION}
     // Returns euler angles (yaw/pitch) for orbit navigation
     getCameraOrbit( type?: string )
     {
-        const orbitNavIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.navigation.ins;
+        const orbitNavIns = this.requireDocument().setup.navigation.ins;
         let returnValue = orbitNavIns.orbit.value;
         if(type) {
             const type_lower = type.toLowerCase();
@@ -624,7 +639,7 @@ Version: ${ENV_VERSION}
     // Sets euler angles (yaw/pitch) for orbit navigation
     setCameraOrbit( yaw: string, pitch: string)
     {
-        const orbitNavIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.navigation.ins;
+        const orbitNavIns = this.requireDocument().setup.navigation.ins;
         const yawNum = parseFloat(yaw);
         const pitchNum = parseFloat(pitch);
   
@@ -639,7 +654,7 @@ Version: ${ENV_VERSION}
     // Returns camera offset vector (x,y,z)
     getCameraOffset( type?: string )
     {
-        const orbitNavIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.navigation.ins;
+        const orbitNavIns = this.requireDocument().setup.navigation.ins;
         let returnValue = orbitNavIns.offset.value;
         if(type) {
             const type_lower = type.toLowerCase();
@@ -660,7 +675,7 @@ Version: ${ENV_VERSION}
     // Sets camera offset vector (x,y,z)
     setCameraOffset( x: string, y: string, z: string)
     {
-        const orbitNavIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.navigation.ins;
+        const orbitNavIns = this.requireDocument().setup.navigation.ins;
         let xNum = parseFloat(x);
         let yNum = parseFloat(y);
         let zNum = parseFloat(z);
@@ -684,7 +699,7 @@ Version: ${ENV_VERSION}
     // Set background color
     setBackgroundColor(color0: string, color1?: string)
     {
-        const backgroundIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.background.ins;
+        const backgroundIns = this.requireDocument().setup.background.ins;
 
         const div = document.createElement('div');
         div.id = 'temp-color';
@@ -718,7 +733,7 @@ Version: ${ENV_VERSION}
     // Set background style (Solid, LinearGradient, RadialGradient)
     setBackgroundStyle(style: string)
     {
-        const backgroundIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.background.ins;
+        const backgroundIns = this.requireDocument().setup.background.ins;
 
         const enumNames = Object.values(EBackgroundStyle).filter(value => typeof value === 'string') as string[];
         const foundStyle = enumNames.find(name => name.toLowerCase() === style.toLowerCase());
@@ -734,7 +749,7 @@ Version: ${ENV_VERSION}
     // Set measurement tape marker style (Pin, Ring)
     setMarkerStyle(style: string)
     {
-        const tapelIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tape.ins;
+        const tapelIns = this.requireDocument().setup.tape.ins;
             
         const enumNames = Object.values(EMarkerStyle).filter(value => typeof value === 'string') as string[];
         const foundStyle = enumNames.find(name => name.toLowerCase() === style.toLowerCase());
@@ -750,7 +765,7 @@ Version: ${ENV_VERSION}
     // Activate a specific tour step
     setTourStep(tourIdx: string, stepIdx: string, interpolate: boolean)
     {
-        const tours = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tours;
+        const tours = this.requireDocument().setup.tours;
         let tour = parseInt(tourIdx);
         let step = parseInt(stepIdx);
   
@@ -765,7 +780,7 @@ Version: ${ENV_VERSION}
     // Get Tours informations
     getTours()
     {
-        const toursIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tours.tours;
+        const toursIns = this.requireDocument().setup.tours.tours;
         return toursIns;
     }
 
@@ -775,7 +790,7 @@ Version: ${ENV_VERSION}
         const controls = this.isTrue(enable);
 
         if(controls != undefined) {
-            const orbitNavIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.navigation.ins;
+            const orbitNavIns = this.requireDocument().setup.navigation.ins;
             orbitNavIns.pointerEnabled.setValue(controls);
         }
         else {
@@ -789,7 +804,7 @@ Version: ${ENV_VERSION}
         const prompt = this.isTrue(enable);
 
         if(prompt != undefined) {
-            const orbitNavIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.navigation.ins;
+            const orbitNavIns = this.requireDocument().setup.navigation.ins;
             orbitNavIns.promptEnabled.setValue(prompt);
         }
         else {
@@ -803,7 +818,7 @@ Version: ${ENV_VERSION}
         const enabled = this.isTrue(enable);
 
         if(enabled != undefined) {
-            const readerIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.reader.ins;
+            const readerIns = this.requireDocument().setup.reader.ins;
             readerIns.visible.setValue(enabled);
         }
         else {
@@ -814,7 +829,7 @@ Version: ${ENV_VERSION}
     // set language
     setLanguage(languageID: string)
     {
-        const languageIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.language.ins;
+        const languageIns = this.requireDocument().setup.language.ins;
         const id = languageID.toUpperCase();
 
         if(id in ELanguageType) {
@@ -828,26 +843,26 @@ Version: ${ENV_VERSION}
     // get active language
     getActiveLanguage()
     {
-        const activeLanguage = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.language.ins.activeLanguage;
+        const activeLanguage = this.requireDocument().setup.language.ins.activeLanguage;
         return ELanguageType[activeLanguage.value];
     }
 
     // get available languages
     getLanguages(){
-        const languages = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.language.sceneLanguages;
+        const languages = this.requireDocument().setup.language.sceneLanguages;
         return languages.map((lang)=>{return ELanguageType[lang.id]});
     }
     
     // set the active article
     setActiveArticle(id: string)
     {
-        const reader = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.reader;
+        const reader = this.requireDocument().setup.reader;
         reader.ins.enabled.setValue(true);
         reader.ins.articleId.setValue(id);
     }
 
     resetViewer(){
-        this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.resetViewer();
+        this.requireDocument().setup.resetViewer();
     }
 
     // helper function to standardize parsing boolean string params
