@@ -184,16 +184,19 @@ export default class IIIFManifestWriter {
                 const triggerAction = Object.keys(nodeMap).find(key => nodeMap[key] === item.id);
                 const action = actions.find(elem => elem.id === triggerAction);
 
-                const iiifAction = {
-                    "type": "SpecificResource",
-                    "source": {
-                        "id": this.getActionTarget(action, nodeMap),
-                        "type": "Annotation"
-                    },
-                    "action": [this.getActionType(action)]
-                }
+                const targets = this.getActionTarget(action, nodeMap);
+                targets.forEach(target => {
+                    const iiifAction = {
+                        "type": "SpecificResource",
+                        "source": {
+                            "id": target,
+                            "type": "Annotation"
+                        },
+                        "action": [this.getActionType(action)]
+                    }
 
-                item.body.items.push(iiifAction);  // add trigger action
+                    item.body.items.push(iiifAction);  // add trigger action
+                });
 
                 if(!action.enabled) {
                     item["behavior"] = ["disabled"];
@@ -468,7 +471,7 @@ export default class IIIFManifestWriter {
                                       "activating"
                                     ],
                                     "target": {
-                                      "id": action.trigger === "OnClick" ? annotation.id : nodeMap[action.actionAnnoId],
+                                      "id": action.trigger === "OnClick" ? annotation.id : nodeMap[action.annotationId],
                                       "type": "Annotation"
                                     },
                                     "body": {
@@ -633,16 +636,17 @@ export default class IIIFManifestWriter {
         }
     }
 
-    protected getActionTarget(action: IAction, nodeMap: Dictionary<string>) : string {
+    protected getActionTarget(action: IAction, nodeMap: Dictionary<string>) : string[] {
         switch(action.type) {
             case "ShowAnnotation":
             case "HideAnnotation":
+                return nodeMap[action.actionAnnoId]?.split("\x1F") || ["https://example.org/missing-target"];
             case "EnableAction":
             case "DisableAction":
-                return nodeMap[action.actionTargetId];
+                return [nodeMap[action.actionTargetId]];
             case "StateChange":
                 // TODO: handle more than one state change target
-                return nodeMap[this.getStateChangeTargets(action)[0].id];
+                return [nodeMap[this.getStateChangeTargets(action)[0].id]];
             case "PlayAnimation":
                 const cvDocument = this.application.system.getComponent(CVDocument);
                 const models = cvDocument.innerGraph.getComponents(CVModel2);
@@ -653,9 +657,9 @@ export default class IIIFManifestWriter {
                         returnVal =  nodeMap[model.id];
                     }
                 });
-                return returnVal;
+                return [returnVal];
             case "PlayAudio":
-                return nodeMap[action.audioId];
+                return [nodeMap[action.audioId]];
         }
     }
 
@@ -698,26 +702,29 @@ export default class IIIFManifestWriter {
         if(nextIdx >= 0) {
             const nextAction = actionList.splice(nextIdx, 1)[0];
 
-            const iiifAction = {
-                "type": "SpecificResource",
-                "source": {
-                    "id": this.getActionTarget(nextAction, nodeMap),
-                    "type": "Annotation"
-                },
-                "action": [this.getActionType(nextAction)]
-            }
+            const targets = this.getActionTarget(nextAction, nodeMap);
+            targets.forEach(target => {
+                const iiifAction = {
+                    "type": "SpecificResource",
+                    "source": {
+                        "id": target,
+                        "type": "Annotation"
+                    },
+                    "action": [this.getActionType(nextAction)]
+                }
 
-            if(nextAction.type === "PlayAnimation") {
-                iiifAction["selector"] = [
-                    {
-                      "type": "AnimationSelector",
-                      "value": nextAction.animation,
-                      "speed": nextAction.speed
-                    }
-                ]
-            }
+                if(nextAction.type === "PlayAnimation") {
+                    iiifAction["selector"] = [
+                        {
+                        "type": "AnimationSelector",
+                        "value": nextAction.animation,
+                        "speed": nextAction.speed
+                        }
+                    ]
+                }
 
-            activatingAnnotation.body.items.push(iiifAction);
+                activatingAnnotation.body.items.push(iiifAction);
+            });
             this.addDependentActions(actionList, nextAction, nodeMap, activatingAnnotation);
         }
     }

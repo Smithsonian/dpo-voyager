@@ -676,9 +676,13 @@ console.log(annos);
                         
                                     setup.snapshots.setState(newState);
                                     setup.snapshots.deltaStates.push(newState);
+                                    newAction.type = EActionType[EActionType.StateChange] as TActionType;
                                 }
-
-                                newAction.type = EActionType[EActionType.StateChange] as TActionType;
+                                else if(iiifComments.includes(actionTarget)) {
+                                    newAction.type = (EActionType[action === "hide" ? EActionType.HideAnnotation : EActionType.ShowAnnotation]) as TActionType;
+                                    newAction.actionAnnoId = annotations[actionTarget.id].id;
+                                }
+                                
                                 newAction.stateId =  newStateId;
 
                                 break;
