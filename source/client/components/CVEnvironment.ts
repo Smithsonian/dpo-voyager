@@ -29,7 +29,7 @@ import CVMeta from "./CVMeta";
 import NVNode from "client/nodes/NVNode";
 import CVEnvironmentLight from "./lights/CVEnvironmentLight";
 import CVModel2, { IModelLoadEvent } from "./CVModel2";
-import { TImageQuality, TImageUsage } from "client/schema/meta";
+import { IImage, TImageQuality, TImageUsage } from "client/schema/meta";
 
 
 const images = ["studio_small_08_1k.hdr", "capture_tent_mockup-v2-1k.hdr", "spruit_sunrise_1k_HDR.hdr"];
@@ -286,27 +286,33 @@ export default class CVEnvironment extends Component
                 Object.keys(images).forEach(key => {
                     const image =  images[key];
                     if (image.usage && image.usage === "Environment") {
-                        this.addImage(image.uri);
+                        this.addImage(image.uri, image);
                     }
                 });
             });
         }
     }
 
-    addImage(image_uri: string)
+    /**
+     * Adds an environment map option.
+     * Reads its size and dimensions from the file unless `image` already has them.
+     */
+    addImage(image_uri: string, image?: IImage)
     {
       if (this._imageOptions.indexOf(image_uri) == -1) {
-            const url = this.assetManager.getAssetUrl(image_uri);
-            this.readHdrDimensions(url).then(({ width, height, size }) => {
-                this.meta?.images.insert({
-                    uri: image_uri,
-                    usage: "Environment" as TImageUsage,
-                    quality: "HDR" as TImageQuality,
-                    byteSize: size,
-                    width: width,
-                    height: height,
-                }, image_uri);
-            });
+            if (!(image?.byteSize && image.width && image.height)) {
+                const url = this.assetManager.getAssetUrl(image_uri);
+                this.readHdrDimensions(url).then(({ width, height, size }) => {
+                    this.meta?.images.insert({
+                        uri: image_uri,
+                        usage: "Environment" as TImageUsage,
+                        quality: "HDR" as TImageQuality,
+                        byteSize: size,
+                        width: width,
+                        height: height,
+                    }, image_uri);
+                });
+            }
 
             this._imageOptions.push(image_uri);
             this._updateImageIndex();
