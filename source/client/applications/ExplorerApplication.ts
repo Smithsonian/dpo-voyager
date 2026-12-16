@@ -451,6 +451,13 @@ Version: ${ENV_VERSION}
         if (this.language) {
             this.setLanguage(this.language);
         }
+        if (!this.embedded) {
+            // Only Story's own interface uses the interface language (getUILocalizedString()): the
+            // explorer's is in the document's language. Keep them the same, so the explorer only
+            // loads that language's strings.
+            const language = document.setup.language.ins;
+            language.uiLanguage.setValue(language.activeLanguage.value);
+        }
     }
 
     protected postLoadHandler(props: IExplorerApplicationProps) {
