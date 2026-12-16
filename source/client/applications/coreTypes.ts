@@ -25,7 +25,6 @@ import CTweenMachine from "@ff/graph/components/CTweenMachine";
 
 import CRenderer from "@ff/scene/components/CRenderer";
 
-import CFullscreen from "@ff/scene/components/CFullscreen";
 import CPickSelection from "@ff/scene/components/CPickSelection";
 import CScene from "@ff/scene/components/CScene";
 
@@ -85,6 +84,7 @@ import CVAmbientLight from "client/components/lights/CVAmbientLight";
 import CVHemisphereLight from "client/components/lights/CVHemisphereLight";
 import CVRectLight from "client/components/lights/CVRectLight";
 import CVDerivativesController from "client/components/CVDerivativesController";
+import CVImagePlane from "client/components/CVImagePlane";
 
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -107,7 +107,6 @@ const types = [
     CNodeProvider,
     CTweenMachine,
     CRenderer,
-    CFullscreen,
     CPickSelection,
     CScene,
 
@@ -130,6 +129,7 @@ const types = [
     CVStaticAnnotationView,
     CVCamera,
     ...lightTypes,
+    CVImagePlane,
 
     CVInterface,
     CVViewer,

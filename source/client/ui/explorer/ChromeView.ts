@@ -130,7 +130,6 @@ export default class ChromeView extends DocumentView
         const toolsVisible = !readerVisible && this.toolProvider.ins.visible.value;
 
         const showTourEndMsg = this.activeDocument.setup.tours.outs.ending.value;
-        this.activeDocument.setup.tours.outs.ending.setValue(false);
 
         const introText = this.activeDocument.outs.intro.value;
         if(introText) { // TODO: Stop intro pop-up from spawning when setting property in Story
@@ -180,7 +179,7 @@ export default class ChromeView extends DocumentView
             ${toolsVisible && toolBarAllowed ? html`<div class="sv-tool-bar-container"><sv-tool-bar .system=${this.system} @close=${this.closeTools}></sv-tool-bar></div>` : null}
             <div class="sv-chrome-footer">
                 <div class="sv-bottom-bar">
-                    ${resetVisible ? html`<ff-button icon="undo" id="main-reset" title=${languageManager.getLocalizedString("Reset")} ?selected=${false} @click=${this.resetViewer} class="sv-text-icon"></ff-button>` : ""}
+                    ${resetVisible && !toursEnabled ? html`<ff-button icon="undo" id="main-reset" title=${languageManager.getLocalizedString("Reset")} ?selected=${false} @click=${this.resetViewer} class="sv-text-icon"></ff-button>` : ""}
                     ${captionsVisible ? html`<ff-button icon="caption" id="main-caption" title=${languageManager.getLocalizedString("Captions")} ?selected=${captionsEnabled} @click=${this.updateCaptions} class="sv-text-icon"></ff-button>` : ""}
                     ${languagesVisible ? html`<ff-button id="language" style=${setup.language.codeString().length > 2 ? "font-size:0.9em"
                          : ""} text=${setup.language.codeString()} title=${languageManager.getLocalizedString("Set Language")} @click=${this.openLanguageMenu} class="sv-text-icon"></ff-button>` : null}
@@ -231,6 +230,7 @@ export default class ChromeView extends DocumentView
     }
 
     protected resetViewer() {
+        this.activeDocument.root?.scene?.restoreSavedState();
         this.activeDocument.setup.resetViewer();
     }
 
@@ -258,6 +258,7 @@ export default class ChromeView extends DocumentView
                 setup.reader.ins.enabled,
                 setup.tours.ins.enabled,
                 setup.tours.outs.tourIndex,
+                setup.tours.outs.ending,
             );
         }
 

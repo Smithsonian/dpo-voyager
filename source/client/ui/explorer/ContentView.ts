@@ -49,6 +49,9 @@ export default class ContentView extends DocumentView
     protected documentProps = new Subscriber("value", this.onUpdate, this);
     protected isMobile: boolean = null;
     protected assetPath: string = "";
+    protected needsBlur: boolean = false;
+
+    private _layoutHandler = () => this.onUpdate();
 
     protected get analytics() {
         return this.system.getMainComponent(CVAnalytics);
@@ -92,7 +95,7 @@ export default class ContentView extends DocumentView
     {
         super.connected();
         this.assetManager.outs.busy.on("value", this.onUpdate, this);
-        this.sceneView.on("layout", () => this.onUpdate());     
+        this.sceneView.on("layout", this._layoutHandler);     
         this.assetPath = this.assetReader.getSystemAssetUrl("");
         this.addEventListener("keydown", this.onKeyDown);
     }
@@ -100,7 +103,7 @@ export default class ContentView extends DocumentView
     protected disconnected()
     {
         this.removeEventListener("keydown", this.onKeyDown);
-        this.sceneView.off("layout", () => this.onUpdate());
+        this.sceneView.off("layout", this._layoutHandler);
         this.assetManager.outs.busy.off("value", this.onUpdate, this);
         super.disconnected();
     }
@@ -161,13 +164,14 @@ export default class ContentView extends DocumentView
 
         const blurContent =
             ((readerVisible && readerPosition === EReaderPosition.Overlay) || tourMenuVisible) && this.sceneView.getView().layout == EQuadViewLayout.Single;
+        this.needsBlur = blurContent;
 
         if (!blurContent) {
             sceneView.classList.remove("sv-blur");
         }
         else {
             if(!sceneView.classList.contains("sv-blur")) {
-                setTimeout(() => {sceneView.classList.add("sv-blur"); this.renderer.views[0].render()}, 1);  // TODO: Extra for an apparent Android Firefox bug - remove when fixed
+                setTimeout(() => {if(this.needsBlur){sceneView.classList.add("sv-blur"); this.renderer.views[0].render()}}, 1);  // TODO: Extra for an apparent Android Firefox bug - remove when fixed
             }
         }
 

@@ -115,8 +115,9 @@ export default class CVAudioManager extends Component
 
     dispose()
     {
-        // Clean up cached audio files
+        // Clean up cached audio
         Object.keys(this._audioMap).forEach(( key ) => URL.revokeObjectURL( this._audioMap[key] ));
+        Object.keys(this.audioViews).forEach(( key ) => this.audioViews[key] = null);
 
         this.language.outs.activeLanguage.off("value", this.onLanguageChange, this);
         this.graph.components.off(CVMeta, this.onMetaComponent, this);
@@ -205,9 +206,10 @@ export default class CVAudioManager extends Component
                         }
                         this.audioContext.decodeAudioData(arrayBuffer,
                             (buffer) => {
+                                const currLanguage = ELanguageType[this.language.outs.activeLanguage.getValidatedValue()] as TLanguageType;
                                 let duration = buffer.duration;
                                 clip.durations[language] = duration.toString();
-                                language === activeLanguage ? this.getPlayerById(id).requestUpdate() : null;                                         
+                                language === currLanguage ? this.getPlayerById(id).requestUpdate() : null;                                         
                             }
                         )                                         
                     });
@@ -322,7 +324,7 @@ export default class CVAudioManager extends Component
     {
         const { outs } = this;
         const uri = this.getAudioClipUri(id);
-        this.audioView = this.audioViews[id];
+        this.audioView = this.getPlayerById(id);
 
         if(!uri) {
             Notification.show("Failed to play audio clip - no uri", "warning");
