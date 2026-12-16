@@ -35,6 +35,9 @@ import { TImageQuality, TImageUsage } from "client/schema/meta";
 // Maps go through the PMREMGenerator at load, unless they already are its output (see isCubeUVAtlas).
 const images = ["studio_small_08_1k.hdr", "capture_tent_mockup-v2-1k.hdr", "spruit_sunrise_1k_HDR.hdr"];
 
+/** The first 12 bytes of every KTX2 file: «KTX 20»\r\n\x1A\n */
+const KTX2_IDENTIFIER = [0xAB, 0x4B, 0x54, 0x58, 0x20, 0x32, 0x30, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A];
+
 /**
  * Whether a texture is laid out as the PMREMGenerator's output (CubeUV atlas), so it can be
  * used as an environment map as is. Its 3:4 aspect ratio sets it apart from equirectangular
@@ -371,6 +374,13 @@ export default class CVEnvironment extends Component
   
         if (response.ok) {    
             const bytes = await response.arrayBuffer();
+
+            // KTX2: the identifier, then vkFormat, typeSize, pixelWidth and pixelHeight (uint32 LE)
+            const view = new DataView(bytes);
+            if (bytes.byteLength >= 28 && KTX2_IDENTIFIER.every((byte, i) => view.getUint8(i) === byte)) {
+                return { width: view.getUint32(20, true), height: view.getUint32(24, true), size };
+            }
+
             const text = new TextDecoder('latin1').decode(bytes);
             
             const match = text.match(/^([-+])([xyXY])\s+(\d+)\s+([-+])([xyXY])\s+(\d+)/m);
