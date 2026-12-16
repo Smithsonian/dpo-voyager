@@ -48,6 +48,8 @@ export default class CVLanguageManager extends Component
 
     private _activeSeneLanguageTranslations: ITranslation = {};  // Translation in the active language
 
+    private _dictionaries: {[language: number]: Promise<ITranslation>} = {}; // requested dictionaries, by language
+
     static readonly isSystemSingleton = true;
 
     protected static readonly ins = {
@@ -117,7 +119,7 @@ export default class CVLanguageManager extends Component
             || (Object.keys(this._activeSeneLanguageTranslations).length === 0))) {
             const newLanguage = ins.activeLanguage.value;
             this.addLanguage(newLanguage);
-            this.assetReader.getSystemJSON("language/string.resources." + ELanguageType[this.ins.activeLanguage.value].toLowerCase() + ".json").then( json => {
+            this.getTranslations(this.ins.activeLanguage.value).then( json => {
                 this._activeSeneLanguageTranslations = json;
                 this.updateLanguage(newLanguage);
                 
@@ -126,7 +128,7 @@ export default class CVLanguageManager extends Component
         }
 
         if (ins.uiLanguage.changed) {
-            this.assetReader.getSystemJSON("language/string.resources." + ELanguageType[this.ins.uiLanguage.value].toLowerCase() + ".json").then( json => {
+            this.getTranslations(this.ins.uiLanguage.value).then( json => {
                 this._uiLanguageTranslations = json;
                 this.updateUILanguage(ins.uiLanguage.value);
             });
@@ -143,10 +145,25 @@ export default class CVLanguageManager extends Component
         const language = ELanguageType[data.language || "EN"] ?? ELanguageType[DEFAULT_LANGUAGE];
         this.ins.primarySceneLanguage.setValue(ELanguageType[data.language || "EN"] ?? ELanguageType[DEFAULT_LANGUAGE]);
 
-        this.assetReader.getSystemJSON("language/string.resources." + ELanguageType[this.ins.primarySceneLanguage.value].toLowerCase() + ".json").then(json => 
+        this.getTranslations(this.ins.primarySceneLanguage.value).then(json => 
             {this._sceneSetupTranslations = json});
 
         ins.activeLanguage.setValue(language);
+    }
+
+    /**
+     * The interface strings in a language. Requested once: the scene setup, the active language
+     * and the interface language often are the same one.
+     */
+    protected getTranslations(language: ELanguageType): Promise<ITranslation>
+    {
+        let request = this._dictionaries[language];
+        if (!request) {
+            request = this._dictionaries[language] = this.assetReader.getSystemJSON("language/string.resources." + ELanguageType[language].toLowerCase() + ".json");
+            // requested again next time
+            request.catch(() => delete this._dictionaries[language]);
+        }
+        return request;
     }
 
     toData(): ILanguage
