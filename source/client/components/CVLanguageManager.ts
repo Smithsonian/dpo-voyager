@@ -32,6 +32,15 @@ export interface ITranslation {
 /** What strings are loaded for: the active language, the interface, or the scene's setup. */
 type TStringsUse = "active" | "ui" | "setup";
 
+/** A request for a language's strings, aborted once no use waits for it. */
+interface IStringsRequest {
+    strings: Promise<ITranslation>;
+    controller: AbortController;
+    /** How many loads wait for it. */
+    waiting: number;
+    settled: boolean;
+}
+
 
 /**
  * Component that manages current language options and
@@ -54,6 +63,9 @@ export default class CVLanguageManager extends Component
 
     /** Aborts the strings load in progress for each use, once another language supersedes it. */
     private _stringLoads: Partial<Record<TStringsUse, AbortController>> = {};
+
+    /** The strings requested for each language, shared by the uses that need them. */
+    private _strings: {[language: number]: IStringsRequest} = {};
 
     static readonly isSystemSingleton = true;
 
@@ -169,17 +181,53 @@ export default class CVLanguageManager extends Component
      */
     protected loadStrings(use: TStringsUse, language: ELanguageType): Promise<ITranslation | undefined>
     {
-        this._stringLoads[use]?.abort(new DOMException("Superseded by another language", "AbortError"));
+        const previous = this._stringLoads[use];
         const { signal } = this._stringLoads[use] = new AbortController();
+        // waits before giving up the previous load: the request is kept if it's for the same language
+        const strings = this.requestStrings(language, signal);
+        previous?.abort(new DOMException("Superseded by another language", "AbortError"));
 
-        return this.assetReader.getSystemJSON("language/string.resources." + ELanguageType[language].toLowerCase() + ".json", { signal })
-        .then(json => signal.aborted ? undefined : json, error => {
+        return strings.then(json => signal.aborted ? undefined : json, error => {
             if (!signal.aborted) {
                 console.error(error);
                 Notification.show(`Failed to load the ${ELanguageStringType[ELanguageType[language]]} language: ${error.message}`, "warning");
             }
             return undefined;
         });
+    }
+
+    /**
+     * The strings of a language, requested once: the scene setup, the active language
+     * and the interface language often are the same one. The request is aborted once
+     * every load waiting for it is, and made again next time if it fails.
+     */
+    protected requestStrings(language: ELanguageType, signal: AbortSignal): Promise<ITranslation>
+    {
+        const request = this._strings[language] ?? this.createStringsRequest(language);
+        request.waiting++;
+        signal.addEventListener("abort", () => {
+            if (--request.waiting === 0 && !request.settled) {
+                delete this._strings[language];
+                request.controller.abort(signal.reason);
+            }
+        }, { once: true });
+
+        return request.strings;
+    }
+
+    private createStringsRequest(language: ELanguageType): IStringsRequest
+    {
+        const controller = new AbortController();
+        const strings = this.assetReader.getSystemJSON("language/string.resources." + ELanguageType[language].toLowerCase() + ".json", { signal: controller.signal });
+        const request: IStringsRequest = this._strings[language] = { strings, controller, waiting: 0, settled: false };
+
+        strings.then(() => { request.settled = true; }, () => {
+            request.settled = true;
+            if (this._strings[language] === request) {
+                delete this._strings[language];
+            }
+        });
+        return request;
     }
 
     toData(): ILanguage
