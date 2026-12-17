@@ -20,6 +20,7 @@ import { Vector3, Matrix4, Quaternion, Euler, MathUtils, EulerOrder, Box3 } from
 import CTransform, { ERotationOrder } from "@ff/scene/components/CTransform";
 
 import { INode } from "client/schema/document";
+import { vectorIsEqual } from "client/utils/Helpers";
 
 // type only: CVScene imports this module
 import type CVScene from "./CVScene";
@@ -144,7 +145,7 @@ export default class CVNode extends CTransform
         if (!_quat.equals(defaultRotation)) {
             data.rotation = _quat.toArray();
         }
-        if (!_vec3b.equals(defaultScale)) {
+        if (!vectorIsEqual(_vec3b, defaultScale)) {
             data.scale = _vec3b.toArray();
         }
 

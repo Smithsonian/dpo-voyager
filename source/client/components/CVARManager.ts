@@ -1050,13 +1050,15 @@ export default class CVARManager extends Component
 
         if (event.add) {
             meta.once("load", () => {
-                const images = meta.images.dictionary;
-                Object.keys(images).forEach(key => {
-                    const image =  images[key];
-                    if(image.usage && image.usage === "ARCode") {
-                        this._arCodeImage = this.assetManager.getAssetUrl(image.uri);
-                    }
-                });
+                if(this.node) {
+                    const images = meta.images.dictionary;
+                    Object.keys(images).forEach(key => {
+                        const image =  images[key];
+                        if(image.usage && image.usage === "ARCode") {
+                            this._arCodeImage = this.assetManager.getAssetUrl(image.uri);
+                        }
+                    });
+                }
             });
         }
     }

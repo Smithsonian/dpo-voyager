@@ -303,13 +303,15 @@ export default class CVEnvironment extends Component
 
         if (event.add) {
             meta.once("load", () => {
-                const images = meta.images.dictionary;
-                Object.keys(images).forEach(key => {
-                    const image =  images[key];
-                    if (image.usage && image.usage === "Environment") {
-                        this.addImage(image.uri, image);
-                    }
-                });
+                if(this.node) {
+                    const images = meta.images.dictionary;
+                    Object.keys(images).forEach(key => {
+                        const image =  images[key];
+                        if (image.usage && image.usage === "Environment") {
+                            this.addImage(image.uri, image);
+                        }
+                    });
+                }
             });
         }
     }
