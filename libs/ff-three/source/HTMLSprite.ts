@@ -65,6 +65,8 @@ export default class HTMLSprite<EventMap extends Object3DEventMap = Object3DEven
 
     dispose()
     {
+        super.dispose();
+        
         this._elements.forEach((element, container) => {
             if (element) {
                 container.removeChild(element);

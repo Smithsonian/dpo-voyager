@@ -253,6 +253,12 @@ module.exports = function(env, argv)
                     test: /\.hbs$/,
                     loader: "handlebars-loader"
                 },
+                {
+                    test: /three[\\/]examples[\\/]jsm[\\/]loaders[\\/](DRACOLoader|KTX2Loader)\.js$/,
+                    parser: {
+                      url: false, // Prevents Webpack from bundling new URL(..., import.meta.url) assets/chunks
+                    },
+                },
             ]
         },
         performance: {hints: false},

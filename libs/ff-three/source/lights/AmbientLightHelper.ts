@@ -58,6 +58,8 @@ export default class AmbientLightHelper extends Object3D {
   }
 
 	dispose() {
+    super.dispose();
+    
     this.geometry.dispose();
     (this.upper.material as MeshBasicMaterial).dispose();
     (this.lower.material as MeshBasicMaterial).dispose();

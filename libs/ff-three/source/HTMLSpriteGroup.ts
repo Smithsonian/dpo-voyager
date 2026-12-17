@@ -52,6 +52,8 @@ export default class HTMLSpriteGroup extends Object3D
      */
     dispose()
     {
+        super.dispose();
+        
         const children = this.children as HTMLSprite[];
         for (let i = 0, n = children.length; i < n; ++i) {
             children[i].dispose();
