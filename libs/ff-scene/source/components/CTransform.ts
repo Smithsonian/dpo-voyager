@@ -104,7 +104,7 @@ export default class CTransform extends CHierarchy implements ICObject3D
         object3D.scale.fromArray(scale.value);
         object3D.updateMatrix();
         object3D.matrixWorldNeedsUpdate = true;
-        object3D.updateWorldMatrix( true, false );
+        object3D.updateMatrixWorld();
 
         (object3D.matrix as any).toArray(matrix.value);
         matrix.set();
