@@ -224,6 +224,7 @@ export default class CVScene extends CVNode
             if(localBox.isEmpty() || localBox.min.equals(localBox.max)) {
                 return;
             }
+            model.object3D.matrixWorldNeedsUpdate = true;
             model.object3D.updateWorldMatrix(true, false);
             box.union(_box.copy(localBox).applyMatrix4(model.object3D.matrixWorld));
         });

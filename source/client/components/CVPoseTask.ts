@@ -154,6 +154,7 @@ export default class CVPoseTask extends CVTask
     {
         if (this.ins.modelUpdated && this.activeModel) {
             const object3D = this.activeModel.object3D;
+            object3D.matrixWorldNeedsUpdate = true;
             object3D.updateWorldMatrix(true, false);
             _boundingBox.copy(this.activeModel.localBoundingBox).applyMatrix4(object3D.matrixWorld);
             _boundingBox.getSize(_size);
