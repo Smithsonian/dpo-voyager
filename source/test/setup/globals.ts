@@ -17,6 +17,11 @@ globalThis.fetch = (input: RequestInfo | URL) => {
 // Throwing turns them into uncaught errors, which fail the running test as Node does by default.
 process.on("unhandledRejection", reason => { throw reason; });
 
+// Style sheets are bundled by webpack: modules that import them load here without their styles
+for (const extension of [".css", ".scss"]) {
+    require.extensions[extension] = () => {};
+}
+
 // Build-time constants normally injected by webpack's DefinePlugin
 Object.assign(globalThis, {
     ENV_DEVELOPMENT: false,

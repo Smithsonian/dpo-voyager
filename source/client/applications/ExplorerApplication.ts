@@ -136,9 +136,17 @@ Version: ${ENV_VERSION}
         return this.system.getMainComponent(CVAnalytics);
     }
 
+    /**
+     * Embedded in Voyager Story, which creates the document and edits it in place: loading a
+     * document amends it. Otherwise each document is built from its data, then replaces the
+     * previous one (see CVDocumentProvider.replaceDocument).
+     */
+    protected readonly embedded: boolean;
+
     constructor(parent: HTMLElement, props?: IExplorerApplicationProps, embedded?: boolean)
     {
         this.props = props || {};
+        this.embedded = !!embedded;
         console.log(ExplorerApplication.splashMessage);
 
         // register components
@@ -162,8 +170,8 @@ Version: ${ENV_VERSION}
         }
 
         if (!embedded) {
-            // initialize default document
-            this.documentProvider.createDocument(documentTemplate as any);
+            // No document until the one in the props is open: nothing shows a placeholder's
+            // title, interface or scene in the meantime.
             this.evaluateProps();
         }
 
@@ -216,11 +224,14 @@ Version: ${ENV_VERSION}
         // TODO: More complete clean up that doesn't interfere with component disconnect
         this.assetReader.dispose();
 
-        this.documentProvider.activeComponent.setup.floor.dispose();
-        this.documentProvider.activeComponent.setup.tape.dispose();
-        this.documentProvider.activeComponent.setup.grid.dispose();
-        
-        this.documentProvider.activeComponent.clearNodeTree();
+        const document = this.documentProvider.activeComponent;
+        if (document) {
+            document.setup.floor.dispose();
+            document.setup.tape.dispose();
+            document.setup.grid.dispose();
+
+            document.clearNodeTree();
+        }
         this.system.getMainComponent(CRenderer).views.forEach(view => view.dispose());
     }
 
@@ -236,8 +247,16 @@ Version: ${ENV_VERSION}
 
         return this.assetReader.getJSON(documentPath)
             .then(data => {
-                merge = merge === undefined ? !data.lights && !data.cameras : merge;
-                return this.documentProvider.amendDocument(data, documentPath, merge);
+                const provider = this.documentProvider;
+                // asked to merge into the current document: amend it
+                if (this.embedded || (merge === true && provider.activeComponent)) {
+                    merge = merge === undefined ? !data.lights && !data.cameras : merge;
+                    return provider.amendDocument(data, documentPath, merge);
+                }
+                const document = provider.replaceDocument(data, documentPath, documentTemplate as any,
+                    !data.lights && !data.cameras);
+                this.applyDocumentProps();
+                return document;
             })
             .then(document => {
                 if (isFinite(dq)) {
@@ -248,17 +267,35 @@ Version: ${ENV_VERSION}
             })
             .finally(() => {
                 // Make sure load-dependent properties initialized
-                const setup = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup;
-                setup.environment.ins.initialize.set();
+                this.documentProvider.activeComponent?.setup.environment.ins.initialize.set();
             });
     }
 
     reloadDocument()
     {
-        const oldDocument = this.documentProvider.activeComponent;
-        this.documentProvider.createDocument(documentTemplate as any);
-        this.evaluateProps();
-        oldDocument?.dispose();
+        if (this.embedded) {
+            const oldDocument = this.documentProvider.activeComponent;
+            this.documentProvider.createDocument(documentTemplate as any);
+            this.evaluateProps();
+            oldDocument?.dispose();
+        }
+        else {
+            // the current document stays until the new one replaces it
+            this.evaluateProps();
+        }
+    }
+
+    /**
+     * Replaces the document with the template's empty scene, before adding a model or geometry
+     * to it, or when there's nothing to load. Story's document is left alone.
+     */
+    protected openTemplate()
+    {
+        if (!this.embedded) {
+            const template = documentTemplate as any;
+            this.documentProvider.replaceDocument(template, undefined, template, false);
+            this.applyDocumentProps();
+        }
     }
 
     loadModel(modelPath: string, quality: string)
@@ -277,6 +314,8 @@ Version: ${ENV_VERSION}
     {
         const props = {...this.props};
         const manager = this.assetManager;
+        this.uiElements = null;
+        this.language = null;
         const qs = new URL(window.location.href).searchParams;
         props.root = props.root || qs.get("root") || qs.get("r");
         props.dracoRoot = props.dracoRoot || qs.get("dracoRoot") || qs.get("dr");
@@ -316,9 +355,12 @@ Version: ${ENV_VERSION}
             });
 
             if(hasValidParam) {
-                this.documentProvider.activeComponent.setup.interface.ins.visibleElements.setValue(elementValues);
+                this.uiElements = elementValues;
             }
         }
+        this.language = props.lang || null;
+        // Story's document is already there; the explorer's gets them once open
+        this.applyDocumentProps();
 
         if(props.dracoRoot) {
             // Set custom Draco path
@@ -330,16 +372,18 @@ Version: ${ENV_VERSION}
             this.assetReader.setSystemAssetPath(props.resourceRoot);
         }
 
-        if(props.lang) {
-            this.setLanguage(props.lang);
-        }
+        // Without a document of its own, the explorer shows the template's empty scene
+        const fallBack = () => this.documentProvider.activeComponent || this.openTemplate();
 
         if (props.document) {
             // first loading priority: document
             props.document = manager.getAssetName(props.document);
             this.loadDocument(props.document, undefined, props.quality)
             .then(() => this.postLoadHandler(props))
-            .catch(error => Notification.show(`Failed to load document: ${error.message}`, "error"));
+            .catch(error => {
+                fallBack();
+                Notification.show(`Failed to load document: ${error.message}`, "error");
+            });
         }
         else if (props.model) {
             // second loading priority: model
@@ -347,10 +391,14 @@ Version: ${ENV_VERSION}
 
             this.assetReader.getText(props.model)       // make sure we have a valid model path
             .then(() => {
+                this.openTemplate();
                 this.loadModel(props.model, props.quality);
                 this.postLoadHandler(props);
             })
-            .catch(error => Notification.show(`Bad Model Path: ${error.message}`, "error"));
+            .catch(error => {
+                fallBack();
+                Notification.show(`Bad Model Path: ${error.message}`, "error");
+            });
         }
         else if (props.geometry) {
             // third loading priority: geometry (plus optional color texture)
@@ -361,21 +409,60 @@ Version: ${ENV_VERSION}
 
             this.assetReader.getText(props.geometry)    // make sure we have a valid geometry path   
             .then(() => {
+                this.openTemplate();
                 this.loadGeometry(props.geometry, props.texture, props.occlusion, props.normals, props.quality);
                 this.postLoadHandler(props);
             })
-            .catch(error => Notification.show(`Bad Geometry Path: ${error.message}`, "error"));
+            .catch(error => {
+                fallBack();
+                Notification.show(`Bad Geometry Path: ${error.message}`, "error");
+            });
         }
         else if (props.root) {
             // if nothing else specified, try to read "scene.svx.json" from the current folder
             this.loadDocument("scene.svx.json", undefined)
             .then(() => this.postLoadHandler(props))
-            .catch(() => {});
+            .catch(() => fallBack());
+        }
+        else {
+            fallBack();
+        }
+    }
+
+    /** The interface elements given in the props (uiMode), if any. */
+    protected uiElements: number = null;
+    /** The language given in the props, if any. */
+    protected language: string = null;
+
+    /**
+     * Applies the props that set up the document itself: which interface elements show, and in
+     * which language. Done as soon as the document is open, before anything is drawn, so the
+     * page doesn't first show it in its own default language.
+     */
+    protected applyDocumentProps()
+    {
+        const document = this.documentProvider.activeComponent;
+        if (!document) {
+            return;
+        }
+        if (this.uiElements !== null) {
+            document.setup.interface.ins.visibleElements.setValue(this.uiElements);
+        }
+        if (this.language) {
+            this.setLanguage(this.language);
+        }
+        if (!this.embedded) {
+            // Only Story's own interface uses the interface language (getUILocalizedString()): the
+            // explorer's is in the document's language. Keep them the same, so the explorer only
+            // loads that language's strings.
+            const language = document.setup.language.ins;
+            language.uiLanguage.setValue(language.activeLanguage.value);
         }
     }
 
     protected postLoadHandler(props: IExplorerApplicationProps) {
         const setup = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup;
+        this.applyDocumentProps();
         this.assetManager.ins.baseUrlValid.setValue(true);
         if(props.bgColor) {
             const colors = props.bgColor.split(" ");
@@ -404,18 +491,32 @@ Version: ${ENV_VERSION}
         setup.ins.saveState.set();
     }
 
+    /**
+     * The active document, for the API functions. The explorer has no document until the first
+     * one is open: calling the API before then is an error, rather than acting on nothing.
+     */
+    protected requireDocument(): CVDocument
+    {
+        const document = this.documentProvider.activeComponent;
+        if (!document) {
+            throw new Error("Voyager Explorer: no document is open yet. "
+                + "Use the API once one is, e.g. on the element's \"model-load\" or \"scene-load\" event.");
+        }
+        return document;
+    }
+
     ////////////////////////////////////////////
     //** API functions for external control **//
     ////////////////////////////////////////////
     toggleAnnotations()
     {
-        const viewerIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.viewer.ins;
+        const viewerIns = this.requireDocument().setup.viewer.ins;
         this.setAnnotationsEnabled(!viewerIns.annotationsVisible.value);
     }
 
     setAnnotationsEnabled(visible: boolean)
     {
-        const viewerIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.viewer.ins;
+        const viewerIns = this.requireDocument().setup.viewer.ins;
         const toolIns = this.system.getMainComponent(CVToolProvider).ins;
 
         if (visible && toolIns.visible.value) {
@@ -428,13 +529,13 @@ Version: ${ENV_VERSION}
 
     toggleReader()
     {
-        const readerIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.reader.ins;
+        const readerIns = this.requireDocument().setup.reader.ins;
         this.setReaderEnabled(!readerIns.enabled.value);
     }
 
     setReaderEnabled(enabled: boolean)
     {
-        const reader = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.reader;
+        const reader = this.requireDocument().setup.reader;
         const readerIns = reader.ins;
 
         readerIns.enabled.setValue(enabled);
@@ -449,13 +550,13 @@ Version: ${ENV_VERSION}
 
     toggleTours()
     {
-        const tourIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tours.ins;
+        const tourIns = this.requireDocument().setup.tours.ins;
         this.setToursEnabled(!tourIns.enabled.value);
     }
 
     setToursEnabled(enabled: boolean)
     {
-        const tours = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tours;
+        const tours = this.requireDocument().setup.tours;
 
         if (tours.setEnabled(enabled)) {
             this.analytics.sendProperty("Tours_Enabled", enabled);
@@ -471,7 +572,7 @@ Version: ${ENV_VERSION}
     setToolsEnabled(visible: boolean)
     {
         const toolIns = this.system.getMainComponent(CVToolProvider).ins;
-        const viewerIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.viewer.ins;
+        const viewerIns = this.requireDocument().setup.viewer.ins;
 
         if (visible && viewerIns.annotationsVisible.value) {
             viewerIns.annotationsVisible.setValue(false);
@@ -483,13 +584,13 @@ Version: ${ENV_VERSION}
 
     toggleMeasurement()
     {
-        const tapeIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tape.ins;
+        const tapeIns = this.requireDocument().setup.tape.ins;
         this.setMeasurementEnabled(!tapeIns.visible.value);
     }
 
     setMeasurementEnabled(visible: boolean)
     {
-        const tapeIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tape.ins;
+        const tapeIns = this.requireDocument().setup.tape.ins;
         tapeIns.visible.setValue(visible);
     }
     
@@ -503,13 +604,14 @@ Version: ${ENV_VERSION}
     // Returns an array of objects with the article data for the current scene
     getArticles()
     {
-        const reader = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.reader;
+        const reader = this.requireDocument().setup.reader;
         return reader.articles.map(entry => entry.article.data);
     }
 
     // Returns an array of objects with the annotation data for the current scene
     getAnnotations()
     {
+        this.requireDocument();
         const scene = this.system.getComponent(CVScene);
         const views = scene.getGraphComponents(CVAnnotationView);
         let annotations = [];
@@ -523,7 +625,7 @@ Version: ${ENV_VERSION}
     // Returns euler angles (yaw/pitch) for orbit navigation
     getCameraOrbit( type?: string )
     {
-        const orbitNavIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.navigation.ins;
+        const orbitNavIns = this.requireDocument().setup.navigation.ins;
         let returnValue = orbitNavIns.orbit.value;
         if(type) {
             const type_lower = type.toLowerCase();
@@ -544,7 +646,7 @@ Version: ${ENV_VERSION}
     // Sets euler angles (yaw/pitch) for orbit navigation
     setCameraOrbit( yaw: string, pitch: string)
     {
-        const orbitNavIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.navigation.ins;
+        const orbitNavIns = this.requireDocument().setup.navigation.ins;
         const yawNum = parseFloat(yaw);
         const pitchNum = parseFloat(pitch);
   
@@ -559,7 +661,7 @@ Version: ${ENV_VERSION}
     // Returns camera offset vector (x,y,z)
     getCameraOffset( type?: string )
     {
-        const orbitNavIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.navigation.ins;
+        const orbitNavIns = this.requireDocument().setup.navigation.ins;
         let returnValue = orbitNavIns.offset.value;
         if(type) {
             const type_lower = type.toLowerCase();
@@ -580,7 +682,7 @@ Version: ${ENV_VERSION}
     // Sets camera offset vector (x,y,z)
     setCameraOffset( x: string, y: string, z: string)
     {
-        const orbitNavIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.navigation.ins;
+        const orbitNavIns = this.requireDocument().setup.navigation.ins;
         let xNum = parseFloat(x);
         let yNum = parseFloat(y);
         let zNum = parseFloat(z);
@@ -604,7 +706,7 @@ Version: ${ENV_VERSION}
     // Set background color
     setBackgroundColor(color0: string, color1?: string)
     {
-        const backgroundIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.background.ins;
+        const backgroundIns = this.requireDocument().setup.background.ins;
 
         const div = document.createElement('div');
         div.id = 'temp-color';
@@ -638,7 +740,7 @@ Version: ${ENV_VERSION}
     // Set background style (Solid, LinearGradient, RadialGradient)
     setBackgroundStyle(style: string)
     {
-        const backgroundIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.background.ins;
+        const backgroundIns = this.requireDocument().setup.background.ins;
 
         const enumNames = Object.values(EBackgroundStyle).filter(value => typeof value === 'string') as string[];
         const foundStyle = enumNames.find(name => name.toLowerCase() === style.toLowerCase());
@@ -654,7 +756,7 @@ Version: ${ENV_VERSION}
     // Set measurement tape marker style (Pin, Ring)
     setMarkerStyle(style: string)
     {
-        const tapelIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tape.ins;
+        const tapelIns = this.requireDocument().setup.tape.ins;
             
         const enumNames = Object.values(EMarkerStyle).filter(value => typeof value === 'string') as string[];
         const foundStyle = enumNames.find(name => name.toLowerCase() === style.toLowerCase());
@@ -670,7 +772,7 @@ Version: ${ENV_VERSION}
     // Activate a specific tour step
     setTourStep(tourIdx: string, stepIdx: string, interpolate: boolean)
     {
-        const tours = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tours;
+        const tours = this.requireDocument().setup.tours;
         let tour = parseInt(tourIdx);
         let step = parseInt(stepIdx);
   
@@ -685,7 +787,7 @@ Version: ${ENV_VERSION}
     // Get Tours informations
     getTours()
     {
-        const toursIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.tours.tours;
+        const toursIns = this.requireDocument().setup.tours.tours;
         return toursIns;
     }
 
@@ -695,7 +797,7 @@ Version: ${ENV_VERSION}
         const controls = this.isTrue(enable);
 
         if(controls != undefined) {
-            const orbitNavIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.navigation.ins;
+            const orbitNavIns = this.requireDocument().setup.navigation.ins;
             orbitNavIns.pointerEnabled.setValue(controls);
         }
         else {
@@ -709,7 +811,7 @@ Version: ${ENV_VERSION}
         const prompt = this.isTrue(enable);
 
         if(prompt != undefined) {
-            const orbitNavIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.navigation.ins;
+            const orbitNavIns = this.requireDocument().setup.navigation.ins;
             orbitNavIns.promptEnabled.setValue(prompt);
         }
         else {
@@ -723,7 +825,7 @@ Version: ${ENV_VERSION}
         const enabled = this.isTrue(enable);
 
         if(enabled != undefined) {
-            const readerIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.reader.ins;
+            const readerIns = this.requireDocument().setup.reader.ins;
             readerIns.visible.setValue(enabled);
         }
         else {
@@ -734,7 +836,7 @@ Version: ${ENV_VERSION}
     // set language
     setLanguage(languageID: string)
     {
-        const languageIns = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.language.ins;
+        const languageIns = this.requireDocument().setup.language.ins;
         const id = languageID.toUpperCase();
 
         if(id in ELanguageType) {
@@ -748,26 +850,26 @@ Version: ${ENV_VERSION}
     // get active language
     getActiveLanguage()
     {
-        const activeLanguage = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.language.ins.activeLanguage;
+        const activeLanguage = this.requireDocument().setup.language.ins.activeLanguage;
         return ELanguageType[activeLanguage.value];
     }
 
     // get available languages
     getLanguages(){
-        const languages = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.language.sceneLanguages;
+        const languages = this.requireDocument().setup.language.sceneLanguages;
         return languages.map((lang)=>{return ELanguageType[lang.id]});
     }
     
     // set the active article
     setActiveArticle(id: string)
     {
-        const reader = this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.reader;
+        const reader = this.requireDocument().setup.reader;
         reader.ins.enabled.setValue(true);
         reader.ins.articleId.setValue(id);
     }
 
     resetViewer(){
-        this.system.getMainComponent(CVDocumentProvider).activeComponent.setup.resetViewer();
+        this.requireDocument().setup.resetViewer();
     }
 
     // helper function to standardize parsing boolean string params

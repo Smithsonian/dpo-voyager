@@ -161,6 +161,12 @@ export default class CVViewer extends Component
     create()
     {
         super.create();
+        // update() hands these to every model when they change. Their presets aren't requests:
+        // a model starts from its own quality (thumb first) and variant. Only values set later,
+        // by the document or the props, apply to all models. (Without this, a document opened
+        // before its first update had its models skip the thumbnail.)
+        this.ins.quality.changed = false;
+        this.ins.variant.changed = false;
         this.graph.components.on(CVModel2, this.onModelComponent, this);
         this.graph.components.on(CLight, this.onLightComponent, this);
         this.graph.components.on(CVAnnotationView, this.onAnnotationsComponent, this);

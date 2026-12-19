@@ -67,11 +67,6 @@ export default class MainMenu extends DocumentView
         super.connected();
         this.removeFullscreenListener = onFullscreenChange(() => this.onUpdate());
         this.toolProvider.ins.visible.on("value", this.onUpdate, this);
-        this.activeDocument.setup.language.outs.activeLanguage.on("value", this.onUpdate, this);
-        this.activeDocument.setup.audio.outs.narrationEnabled.on("value", this.onUpdate, this);
-        this.activeDocument.setup.tours.ins.closed.on("value", this.setTourFocus, this);
-        this.activeDocument.setup.reader.ins.closed.on("value", this.setReaderFocus, this);
-        this.activeDocument.setup.viewer.ins.annotationExit.on("value", this.setAnnotationFocus, this);
         this.toolProvider.ins.closed.on("value", this.setToolsFocus, this);
 
         if(!this.resizeObserver) { 
@@ -85,11 +80,6 @@ export default class MainMenu extends DocumentView
         this.resizeObserver.disconnect();
 
         this.toolProvider.ins.closed.off("value", this.setToolsFocus, this);
-        this.activeDocument.setup.viewer.ins.annotationExit.off("value", this.setAnnotationFocus, this);
-        this.activeDocument.setup.reader.ins.closed.off("value", this.setReaderFocus, this);
-        this.activeDocument.setup.tours.ins.closed.off("value", this.setTourFocus, this);
-        this.activeDocument.setup.audio.outs.narrationEnabled.off("value", this.onUpdate, this);
-        this.activeDocument.setup.language.outs.activeLanguage.off("value", this.onUpdate, this);
         this.toolProvider.ins.visible.off("value", this.onUpdate, this);
         this.removeFullscreenListener();
         this.removeFullscreenListener = null;
@@ -294,13 +284,23 @@ export default class MainMenu extends DocumentView
 
     protected onActiveDocument(previous: CVDocument, next: CVDocument)
     {
+        // here rather than in connected(), to follow the document when another replaces it
         if (previous) {
             this.documentProps.off();
+            const setup = previous.setup;
+            setup.tours.ins.closed.off("value", this.setTourFocus, this);
+            setup.reader.ins.closed.off("value", this.setReaderFocus, this);
+            setup.viewer.ins.annotationExit.off("value", this.setAnnotationFocus, this);
         }
         if (next) {
             const setup = next.setup;
+            setup.tours.ins.closed.on("value", this.setTourFocus, this);
+            setup.reader.ins.closed.on("value", this.setReaderFocus, this);
+            setup.viewer.ins.annotationExit.on("value", this.setAnnotationFocus, this);
 
             this.documentProps.on(
+                setup.language.outs.activeLanguage,
+                setup.audio.outs.narrationEnabled,
                 setup.interface.ins.tools,
                 setup.reader.ins.enabled,
                 setup.reader.outs.count,
