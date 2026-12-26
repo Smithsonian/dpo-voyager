@@ -97,6 +97,12 @@
                 "autoRotation": {
                     "type": "boolean"
                 },
+                "movementFactor": {
+                    "description": "Multiplier for panning and forward/backward movement in Fly and Walk modes.",
+                    "type": "number",
+                    "minimum": 0.001,
+                    "default": 1
+                },
                 "lightsFollowCamera": {
                     "type": "boolean"
                 },

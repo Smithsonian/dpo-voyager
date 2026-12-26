@@ -88,6 +88,7 @@ export interface INavigation
 {
     autoRotationSpeed: any;
     type: TNavigationType;
+    movementFactor?: number;
     enabled: boolean;
     autoZoom: boolean;
     autoRotation: boolean;
