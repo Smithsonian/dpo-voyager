@@ -53,6 +53,8 @@ export default class CameraController implements IManip
     maxOffset = new Vector3(Infinity, Infinity, 1000);
 
     boundsRadius = 0;
+    /** Scales panning and forward/backward movement in Fly and Walk modes. */
+    movementFactor = 1;
 
     orientationEnabled = true;
     offsetEnabled = true;
@@ -388,7 +390,7 @@ export default class CameraController implements IManip
             else {
                 const isWalk = this.controllerMode === EControllerMode.Walk
 
-                const factor = this.boundsRadius/25;
+                const factor = this.boundsRadius / 25 * this.movementFactor;
 
                 _vec3b.set(dX * 20 * factor * inverse / this.viewportHeight, isWalk ? 0 : dY * 20 * factor * inverse / this.viewportHeight,
                      dScale * factor);

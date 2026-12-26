@@ -38,6 +38,13 @@ export { EProjection };
 export enum EViewPreset { Left, Right, Top, Bottom, Front, Back, None };
 export enum EKeyNavMode { Orbit, Zoom, Pan };
 
+const _movementFactor = { preset: 1, min: 0.001, precision: 3, speed: 0.01 };
+
+function validMovementFactor(value: number)
+{
+    return Number.isFinite(value) && value >= _movementFactor.min ? value : _movementFactor.preset;
+}
+
 const _orientationPresets = [];
 _orientationPresets[EViewPreset.Left] = [ 0, -90, 0 ];
 _orientationPresets[EViewPreset.Right] = [ 0, 90, 0 ];
@@ -77,6 +84,7 @@ export default class CVOrbitNavigation extends CObject3D
         autoRotation: types.Boolean("Navigation.AutoRotation", false),
         autoRotationSpeed: types.Number("Navigation.AutoRotationSpeed", 10),
         mode: types.Enum("Navigation.Mode", ENavigationType, ENavigationType.Orbit),
+        movementFactor: types.Number("Navigation.MovementFactor", _movementFactor),
         zoomExtents: types.Event("Settings.ZoomExtents"),
         autoZoom: types.Boolean("Settings.AutoZoom", true),
         orbit: types.Vector3("Current.Orbit", [ -25, -25, 0 ]),
@@ -110,6 +118,7 @@ export default class CVOrbitNavigation extends CObject3D
         return [
             this.ins.enabled,
             this.ins.mode,
+            this.ins.movementFactor,
             this.ins.orbit,
             this.ins.offset,
             this.ins.autoZoom,
@@ -204,6 +213,14 @@ export default class CVOrbitNavigation extends CObject3D
                     controller.controllerMode = EControllerMode.Walk;
                     break;
             }
+        }
+
+        if (ins.movementFactor.changed) {
+            const factor = validMovementFactor(ins.movementFactor.value);
+            if (factor !== ins.movementFactor.value) {
+                ins.movementFactor.setValue(factor, true);
+            }
+            controller.movementFactor = factor;
         }
 
         // include lights
@@ -390,6 +407,7 @@ export default class CVOrbitNavigation extends CObject3D
             autoRotationSpeed: data.autoRotationSpeed !== undefined ? data.autoRotationSpeed : ins.autoRotationSpeed.schema.preset,
             lightsFollowCamera: data.lightsFollowCamera ?? ins.lightsFollowCamera.schema.preset,
             mode: ENavigationType[data.type] ?? ins.mode.schema.preset,
+            movementFactor: validMovementFactor(data.movementFactor),
             orbit: orbit.orbit ?? ins.orbit.schema.preset,
             offset: orbit.offset ?? ins.offset.schema.preset,
             minOrbit: orbit.minOrbit ? _replaceNull(orbit.minOrbit, -Infinity) : ins.minOrbit.schema.preset,
@@ -416,6 +434,10 @@ export default class CVOrbitNavigation extends CObject3D
         data.lightsFollowCamera = ins.lightsFollowCamera.value;
 
         data.type = ENavigationType[ins.mode.value] as TNavigationType;
+        const factor = validMovementFactor(ins.movementFactor.value);
+        if (factor !== _movementFactor.preset) {
+            data.movementFactor = factor;
+        }
 
         data.orbit = {
             orbit: ins.orbit.cloneValue(),
