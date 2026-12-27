@@ -174,11 +174,15 @@ export default class CVScene extends CVNode
         });
 
         const lightNode = this.graph.findNodeByName("Lights");
-        const lightsTransform = lightNode.getComponent(CVNode, true);
+        const lightsTransform = lightNode?.getComponent(CVNode, true);
 
         lightsTransform?.setFromSavedData();
         const lightTransforms = lightsTransform?.children as Array<CVNode>;
-        lightTransforms.forEach(lightTransform => {
+        lightTransforms?.forEach(lightTransform => {
+            // Lights created in Story have no document transform or light settings to restore.
+            if (!lightTransform.hasSavedLight) {
+                return;
+            }
             lightTransform.setFromSavedData();
             const lights = lightTransform.getComponents(CLight) as Array<ICVLight>;
             lights.forEach(l => l.setFromSavedData())

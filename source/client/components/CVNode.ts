@@ -75,6 +75,10 @@ export default class CVNode extends CTransform
         return true;
     }
 
+    get hasSavedLight() {
+        return this._savedDocumentData.light !== undefined;
+    }
+
     fromData(data: INode)
     {
         this._savedDocumentData = JSON.parse(JSON.stringify(data));
