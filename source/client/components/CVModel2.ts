@@ -498,6 +498,10 @@ export default class CVModel2 extends CObject3D
         this.ins.name.setValue(node.name);
         this._savedDocumentData = JSON.parse(JSON.stringify(document.models[node.model]));
 
+        // Load annotations once. Recreating them on Reset would undo deletions in Story.
+        if (this._savedDocumentData.annotations) {
+            this.getComponent(CVAnnotationView).fromData(this._savedDocumentData.annotations);
+        }
         this.fromSavedDocumentState(true);
 
         const data = document.models[node.model];
@@ -578,10 +582,6 @@ export default class CVModel2 extends CObject3D
 
         if (data.overlayMap) {
             ins.overlayMap.setValue(data.overlayMap);
-        }
-
-        if (data.annotations) {
-            this.getComponent(CVAnnotationView).fromData(data.annotations);
         }
 
         // emit tag update event

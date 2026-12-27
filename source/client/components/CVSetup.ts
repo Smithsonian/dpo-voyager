@@ -17,6 +17,7 @@
 
 import Component, { types } from "@ff/graph/Component";
 import CTransform from "@ff/scene/components/CTransform";
+import CSunLight from "@ff/scene/components/CSunLight";
 
 import { IDocument } from "client/schema/document";
 import { ISetup } from "client/schema/setup";
@@ -26,6 +27,7 @@ import CVInterface from "./CVInterface";
 import CVViewer from "./CVViewer";
 import CVReader from "./CVReader";
 import CVOrbitNavigation from "./CVOrbitNavigation";
+import CVNode from "./CVNode";
 import CVBackground from "./CVBackground";
 import CVFloor from "./CVFloor";
 import CVGrid from "./CVGrid";
@@ -162,9 +164,20 @@ export default class CVSetup extends Component
         }
     }
 
+    private getSavedSetupData(): ISetup
+    {
+        const data = this._savedSetupData;
+        const sun = this.getGraphComponent(CSunLight, true);
+        // Keep Story's new sun independent of the camera on both reset and save.
+        if (sun && !(sun.transform as CVNode).hasSavedLight) {
+            return { ...data, navigation: { ...data.navigation, lightsFollowCamera: false } };
+        }
+        return data;
+    }
+
     toDocument(document: IDocument, sceneIndex: number, pathMap: Map<Component, string>)
     {
-        const setupData: ISetup = this._savedSetupData;
+        const setupData = this.getSavedSetupData();
         const features = CVSetup.featureMap;
 
         for (const name in features) {
@@ -215,7 +228,7 @@ export default class CVSetup extends Component
     protected restoreSetupState()
     {
         this.snapshots.cancelTween();
-        const cachedData = this._savedSetupData;
+        const cachedData = this.getSavedSetupData();
         const features = CVSetup.featureMap;
 
         for (const name in features) {

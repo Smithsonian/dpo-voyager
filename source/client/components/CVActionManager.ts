@@ -60,7 +60,7 @@ export default class CVActionManager extends Component
     private _animCache: Dictionary<Matrix4> = {};
     private _animatedNodes: Object3D[] = [];
     private _actions: {model: CVModel2, action: IAction}[] = [];
-    private _enableLoadCache: Dictionary<boolean> = {};
+    private _enableLoadCache = new Map<IAction, boolean>();
     private _visibilityLoadCache: {annotation: Annotation, visibility: boolean}[] = [];
     private _visibilityStateCache: {annotation: Annotation, visibility: boolean}[] = [];
 
@@ -132,6 +132,8 @@ export default class CVActionManager extends Component
         this._clock = null;
         this._mixer = null;
         this._actions.length = 0;
+        this._enableLoadCache.clear();
+        this._actionQueue.length = 0;
         this._visibilityLoadCache.length = 0;
         this._visibilityStateCache.length = 0;
         this._animatedNodes.length = 0;
@@ -151,12 +153,13 @@ export default class CVActionManager extends Component
             this.restoreAnimationState(true);
             Object.keys(this._direction).forEach(key => delete this._direction[key]);
             this._activeClips.length = 0;
+            this._actionQueue.length = 0;
 
             // reset visibilities
             this._visibilityLoadCache.forEach(anno => anno.annotation.set("visible", anno.visibility));
 
             // reset action enabled states
-            this._actions.forEach((entry) => entry.action.enabled = this._enableLoadCache[entry.action.id])
+            this._actions.forEach(({ action }) => action.enabled = this._enableLoadCache.get(action));
 
             // retrigger scene load actions
             this.onSceneLoad();
@@ -182,6 +185,11 @@ export default class CVActionManager extends Component
                 this._actions.push(...(meta.actions.items.map(action => ({model: model, action: action}))));
             }
         });
+
+        // Preserve the initial state of surviving actions, including those disabled at load.
+        this._enableLoadCache = new Map(this._actions.map(({ action }) =>
+            [action, this._enableLoadCache.get(action) ?? action.enabled]));
+        this._actionQueue = this._actionQueue.filter(({ action }) => this._enableLoadCache.has(action));
     }
 
     getSyncTime(id: string) : number {
@@ -284,7 +292,7 @@ export default class CVActionManager extends Component
                     });
                 }
 
-                // Cache annotation visibility and action enabled state
+                // Cache annotation visibility
                 meta.actions.items.forEach((action) => {
                     if(action.type == EActionType[EActionType.ShowAnnotation] as TActionType
                         || action.type == EActionType[EActionType.HideAnnotation] as TActionType
@@ -294,8 +302,6 @@ export default class CVActionManager extends Component
                             this._visibilityLoadCache.push({annotation: annotation, visibility: annotation.data.visible});
                         }
                     }
-
-                    this._enableLoadCache[action.id] = action.enabled;
                 });
             }
         });
@@ -567,9 +573,12 @@ export default class CVActionManager extends Component
         const annotations = action.actionAnnoId?.length ? action.actionAnnoId.split("\x1F").filter(Boolean).map(id => view.getAnnotationById(id)) : [];
 
         annotations.forEach(annotation => {
+            if (!annotation) {
+                return;
+            }
             const isVisible = action.type == EActionType[EActionType.ToggleAnnotation] as TActionType ?
                 !annotation.data.visible : action.type == EActionType[EActionType.ShowAnnotation] as TActionType;
-            annotation?.set("visible", isVisible);
+            annotation.set("visible", isVisible);
             view.updateAnnotation(annotation, true);
         });
     }
