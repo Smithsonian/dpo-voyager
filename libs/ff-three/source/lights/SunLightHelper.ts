@@ -15,7 +15,7 @@ export default class SunLightHelper extends DirectionalLightHelper {
     public readonly type: string = 'SunLightHelper';
     light: DirectionalLight;
 
-    private _cachedIntensity = 0;
+    private readonly _cachedPosition = new Vector3();
 
     protected sun: Mesh;
 
@@ -24,39 +24,31 @@ export default class SunLightHelper extends DirectionalLightHelper {
 
         const sunGeometry = new SphereGeometry(size/2, 16, 16);
         const sunMaterial = new MeshBasicMaterial({
-            color: this.light.color,
             opacity: 0.6,
             transparent: true,
             toneMapped: false,
             depthTest: false,
             depthWrite: false,
         });
+        sunMaterial.color = this.light.color;
 
         this.sun = new Mesh(sunGeometry, sunMaterial);
         this.sun.renderOrder = 2;
         this.target.frustumCulled = false;
         this.target.matrixWorldAutoUpdate = false;
+        this.target.geometry.getAttribute('instanceEnd').setXYZ(0, 0, 0, 0);
 
         this.add(this.sun);
     }
 
     update() {
-        if (this.sun.material instanceof MeshBasicMaterial &&
-            (!(this.light.intensity === this._cachedIntensity) || this.light.intensity === 0)) 
-        {
-            this.sun.material.color.set(this.light.color);
-            this.sun.material.needsUpdate = true;
-
-            this.sun.getWorldPosition(_vec3);
+        // The lights group can follow the camera without changing the sun's intensity.
+        this.sun.getWorldPosition(_vec3);
+        if (!this._cachedPosition.equals(_vec3)) {
             const startPos = this.target.geometry.getAttribute('instanceStart');
-            const endPos = this.target.geometry.getAttribute('instanceEnd');
-           
             startPos.setXYZ(0, _vec3.x, _vec3.y, _vec3.z);
-            endPos.setXYZ(0, 0, 0, 0);
             startPos.needsUpdate = true;
-            endPos.needsUpdate = true;
-
-            this._cachedIntensity = this.light.intensity;
+            this._cachedPosition.copy(_vec3);
         }
     }
 
