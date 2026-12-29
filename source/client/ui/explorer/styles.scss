@@ -280,6 +280,11 @@ $pad: $canvas-border-width + $main-menu-button-size + 8px;
   @include common.noselect;
 }
 
+.sv-standard-annotation, .sv-extended-annotation,
+.sv-circle-annotation .sv-annotation-body, .sv-annotation-overlay {
+  font-size: var(--sv-annotation-font-size, 100%);
+}
+
 .sv-annotation-img {
   max-width: 100%;
 }

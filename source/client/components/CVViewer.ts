@@ -73,6 +73,7 @@ export default class CVViewer extends Component
 
     protected static readonly ins = {
         annotationsVisible: types.Boolean("Annotations.Visible"),
+        annotationFontSize: types.Option("Annotations.FontSize", ["75%", "100%", "125%", "150%", "200%"], 1),
         annotationExit: types.Event("Annotations.Exit"),
         annotationFocus: types.Boolean("Annotations.Focus", false),
         activeAnnotation: types.String("Annotations.ActiveId"),
@@ -147,6 +148,13 @@ export default class CVViewer extends Component
     }
     set rootElement(root: HTMLElement) {
         this._rootElement = root;
+        this.updateAnnotationFontSize();
+    }
+
+    private updateAnnotationFontSize()
+    {
+        // Keep the reader's preference local to this viewer, outside scene and tour data.
+        this.rootElement?.style.setProperty("--sv-annotation-font-size", this.ins.annotationFontSize.getOptionText());
     }
 
     /**
@@ -234,6 +242,9 @@ export default class CVViewer extends Component
         }
         if(ins.annotationExit.changed) {
             ins.annotationsVisible.setValue(false);
+        }
+        if (ins.annotationFontSize.changed) {
+            this.updateAnnotationFontSize();
         }
         if (ins.annotationsVisible.changed) {
             const visible = ins.annotationsVisible.value;

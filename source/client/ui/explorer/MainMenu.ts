@@ -119,6 +119,7 @@ export default class MainMenu extends DocumentView
         const views = scene.getGraphComponents(CVAnnotationView);
         const annotationsButtonVisible = views.some(view => {return view.hasAnnotations;}); //true;
         const annotationsActive = setup.viewer.ins.annotationsVisible.value;
+        const fontSize = setup.viewer.ins.annotationFontSize;
 
         const fullscreenButtonVisible = isFullscreenEnabled();
         const fullscreenActive = isFullscreenActive();
@@ -145,12 +146,29 @@ export default class MainMenu extends DocumentView
                 ?selected=${readerActive} ?disabled=${modeButtonsDisabled} @click=${this.onToggleReader}></ff-button>` : null}
             ${annotationsButtonVisible ? html`<ff-button aria-pressed=${annotationsActive} id="anno-btn" icon="comment" title=${language.getLocalizedString("Show/Hide Annotations")}
                 ?selected=${annotationsActive} ?disabled=${modeButtonsDisabled} @click=${this.onToggleAnnotations}></ff-button>` : null}
+            ${annotationsButtonVisible && annotationsActive ? html`
+                <ff-button text="A+" title=${language.getLocalizedString("Increase annotation text size")}
+                    aria-disabled=${fontSize.value === fontSize.schema.options.length - 1}
+                    ?disabled=${fontSize.value === fontSize.schema.options.length - 1}
+                    @click=${() => this.changeAnnotationSize(1)}></ff-button>
+                <ff-button text="A−" title=${language.getLocalizedString("Decrease annotation text size")}
+                    aria-disabled=${fontSize.value === 0} ?disabled=${fontSize.value === 0}
+                    @click=${() => this.changeAnnotationSize(-1)}></ff-button>` : null}
             <ff-button icon="share" id="share-btn" title=${language.getLocalizedString("Share Experience")}
                 ?selected=${this.shareButtonSelected} @click=${this.onToggleShare}></ff-button>    
             ${fullscreenButtonVisible ? html`<ff-button id="fullscreen-btn" aria-pressed=${fullscreenActive} icon="expand" title=${language.getLocalizedString("Fullscreen")}
                 ?selected=${fullscreenActive} @click=${this.onToggleFullscreen}></ff-button>` : null}
             ${toolButtonVisible ? html`<ff-button id="tools-btn" icon="tools" title=${language.getLocalizedString("Tools and Settings")}
                 ?selected=${toolsActive} ?disabled=${modeButtonsDisabled} @click=${this.onToggleTools}></ff-button>` : null}`;
+    }
+
+    protected changeAnnotationSize(step: number)
+    {
+        const size = this.activeDocument.setup.viewer.ins.annotationFontSize;
+        const next = size.value + step;
+        if (next >= 0 && next < size.schema.options.length) {
+            size.setValue(next);
+        }
     }
 
     protected onToggleReader()
@@ -307,6 +325,7 @@ export default class MainMenu extends DocumentView
                 setup.tours.ins.enabled,
                 setup.tours.outs.count,
                 setup.viewer.ins.annotationsVisible,
+                setup.viewer.ins.annotationFontSize,
                 setup.audio.outs.narrationPlaying,
                 this.toolProvider.ins.visible
             );
